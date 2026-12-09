@@ -1,7 +1,7 @@
 {
   "name": "Sousto",
   "short_name": "Sousto",
-  "description": "Every bite counts. Kindly. A private calorie tracker.",
+  "description": "Every bite counts. No stress. A private calorie tracker.",
   "id": "/",
   "start_url": "./",
   "scope": "./",

@@ -166,6 +166,8 @@ export function fits(food, diet) {
 }
 // Fruit and vegetables count towards "5 a day" (juice doesn't).
 export const isFV = food => /[fv]/.test(food.kind || "") && !/s/.test(food.kind || "");
+// Which of the two it is, for when someone counts fruit and veg separately.
+export const fvKind = food => isFV(food) ? (/f/.test(food.kind) ? "fruit" : "veg") : "";
 
 // Meal ideas, built from the basics above. Grams are one normal portion; Sousto scales them to fit.
 // slots: b breakfast, l lunch, d dinner, s snack.
