@@ -199,11 +199,14 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 .small{font-size:13px;color:var(--mut)}
 
 /* toast */
-.toast{position:fixed;left:50%;bottom:calc(var(--safe-b) + 18px);transform:translate(-50%,140%);background:var(--pick);color:#eef3e2;border-radius:16px;padding:6px 6px 6px 16px;display:flex;gap:10px;align-items:center;z-index:40;transition:transform .3s;max-width:calc(100% - 32px);box-shadow:0 10px 30px rgba(0,0,0,.25)}
-.toast.on{transform:translate(-50%,0)}
-.toast span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.toast{position:fixed;left:16px;right:16px;margin:0 auto;width:max-content;bottom:calc(var(--safe-b) + 18px);transform:translateY(140%);background:var(--pick);color:#eef3e2;border-radius:16px;padding:6px 6px 6px 16px;display:flex;gap:10px;align-items:center;z-index:40;transition:transform .3s;max-width:min(520px,calc(100% - 32px));box-sizing:border-box;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.toast.on{transform:none}
+.toast span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .toast button{background:var(--pis);color:var(--pick);border:0;border-radius:12px;font-weight:700;padding:0 14px;min-height:40px;flex:none}
 .toast.solo{padding:14px 18px}
+/* while a sheet is open the toast moves to the top, so it never covers the sheet's main button */
+.toast.up{bottom:auto;top:calc(env(safe-area-inset-top) + 14px);transform:translateY(-180%)}
+.toast.up.on{transform:none}
 
 /* estimated targets */
 .res{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
@@ -303,3 +306,9 @@ body.deskmode .sheet.on{transform:translate(-50%,-50%);opacity:1}
 .ic-h b{font-size:16px}.ic-h span{white-space:nowrap;font-weight:700;font-variant-numeric:tabular-nums}
 .ic p{margin:0}.ic-n{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--mut)}
 .ic .btn{justify-self:start;margin-top:4px;color:var(--pis)}
+/* Names people type (or that come from a barcode) can be anything, even 300 emoji in a row:
+   they wrap anywhere and stop at two lines, so they never widen the page. */
+.nm,.sh-h h2,.sub,.ic-h b,.emptyst,.msg{min-width:0;overflow-wrap:anywhere}
+.nm{flex:1 1 auto;grid-template-columns:minmax(0,1fr)}.ent b,.li .k{flex:none}
+.nm>span:first-child,.sh-h h2{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
+.nm small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

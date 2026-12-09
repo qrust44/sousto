@@ -48,9 +48,13 @@ export const dump = () => Object.fromEntries(mem);
 export function wipe() {
   for (const k of [...mem.keys()]) del(k);
 }
+// Only Sousto's own keys are taken from a backup, and nothing is wiped unless there's something to put back.
+const OWN = /^(settings|products|favs|d:\d{4}-\d{2}-\d{2})$/;
 export function restore(obj) {
+  const keep = Object.entries(obj || {}).filter(([k]) => OWN.test(k));
+  if (!keep.length) throw new Error("empty backup");
   wipe();
-  for (const [k, v] of Object.entries(obj)) set(k, v);
+  for (const [k, v] of keep) set(k, v);
 }
 
 // Local calendar date, never UTC.

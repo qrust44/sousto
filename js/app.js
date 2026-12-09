@@ -3,7 +3,7 @@ import { FOODS, norm, DIETS, fits, isFV, fvKind, IDEAS, ideaFits } from "./foods
 import * as S from "./store.js";
 import { startScan, lookupOFF, validEAN } from "./scan.js";
 
-const VERSION = "1.6.1";
+const VERSION = "1.6.2";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -60,7 +60,29 @@ const NUTS = [["p", "protein"], ["c", "carbs"], ["f", "fat"], ["fib", "fiber"], 
 // What's shown for a tracking choice. Carnivore leaves out fibre: there's nothing to get it from.
 const tracked = (tr, diet = ST.diet) => ({ kcal: [], protein: ["p"], macros: ["p", "c", "f"], all: ["p", "c", "f", "fib", "sug", "salt"] }[tr] || ["p"]).filter(k => !(diet === "carni" && k === "fib"));
 const DEF = { lang: null, track: "protein", goal: "keep", diet: "omni", emph: [], auto: true, body: { sex: "m", age: 30, height: 175, weight: 75, act: 2, wk: 1, type: "gym", dur: 60 }, kcal: { rest: 2200, train: 2550 }, tg: { p: 120, c: 260, f: 75, fib: 30, sug: 55, salt: 5 }, onboarded: false };
-const loadST = () => { const s = S.get("settings", {}); return { ...structuredClone(DEF), ...s, body: { ...DEF.body, ...(s.body || {}) } }; };
+const EMPH = ["fv", "fruit", "veg", "prot", "fib", "sug", "salt"];
+// A number from anywhere (a field, a backup, an old version), kept within sane bounds; d if it isn't one.
+const num = (v, a, b, d) => { v = typeof v === "string" ? parseFloat(v.replace(",", ".")) : +v; return Number.isFinite(v) ? clamp(v, a, b) : d; };
+const oneOf = (v, list, d) => list.includes(v) ? v : d;
+const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
+// Settings are read through this, so a broken backup or an old version can't break the app.
+function cleanST(raw) {
+  const s = isObj(raw) ? raw : {}, D = DEF, b = isObj(s.body) ? s.body : {}, k = isObj(s.kcal) ? s.kcal : {}, tg = isObj(s.tg) ? s.tg : {};
+  const rest = Math.round(num(k.rest, 500, 10000, D.kcal.rest));
+  const out = {
+    lang: oneOf(s.lang, ["en", "cs"], null), track: oneOf(s.track, ["kcal", "protein", "macros", "all"], D.track),
+    goal: oneOf(s.goal, ["lose", "keep", "gain"], D.goal), diet: oneOf(s.diet, DIETS, D.diet),
+    emph: Array.isArray(s.emph) ? [...new Set(s.emph.filter(v => EMPH.includes(v)))] : [], auto: s.auto !== false, onboarded: s.onboarded === true,
+    body: { sex: oneOf(b.sex, ["m", "f", "x"], D.body.sex), age: num(b.age, 13, 100, D.body.age), height: num(b.height, 100, 230, D.body.height),
+      weight: num(b.weight, 30, 300, D.body.weight), act: Math.round(num(b.act, 1, 4, D.body.act)), wk: Math.round(num(b.wk, 0, 3, D.body.wk)),
+      type: oneOf(b.type, ["gym", "cardio", "mixed", "sport"], D.body.type), dur: oneOf(+b.dur, [30, 45, 60, 90], D.body.dur) },
+    kcal: { rest, train: Math.round(num(k.train, rest, 15000, Math.max(rest, D.kcal.train))) }, tg: {}
+  };
+  for (const n of Object.keys(D.tg)) out.tg[n] = num(tg[n], 0, 2000, D.tg[n]);
+  if (out.emph.includes("fv")) out.emph = out.emph.filter(v => v !== "fruit" && v !== "veg");
+  return out;
+}
+const loadST = () => cleanST(S.get("settings", {}));
 let ST = loadST();
 
 // Net calories a workout burns per kg and hour on top of resting (MET minus 1).
@@ -102,7 +124,13 @@ const saveST = () => S.set("settings", ST);
 
 /* ---------- days ---------- */
 let cur = S.dayKey(new Date());
-const day = k => S.get("d:" + k, { mode: null, items: [] });
+const NK = ["kcal", "p", "c", "f", "fib", "sug", "salt"];
+const cleanN = n => { const o = {}; for (const k of NK) o[k] = isObj(n) && n[k] != null && n[k] !== "" ? num(n[k], 0, k === "kcal" ? 50000 : 5000, null) : null; if (o.kcal == null) o.kcal = 0; return o; };
+const cleanE = e => isObj(e) ? { ...e, id: String(e.id || uid()), meal: oneOf(e.meal, ["b", "l", "d", "s"], "s"), name: String(e.name ?? "").slice(0, 200) || "?",
+  sub: typeof e.sub === "string" ? e.sub : "", ref: typeof e.ref === "string" ? e.ref : null, g: e.g == null ? null : num(e.g, 0, 20000, null),
+  per: isObj(e.per) ? cleanN(e.per) : null, n: cleanN(e.n), ts: num(e.ts, 0, 1e14, 0) } : null;
+// One day's log, read defensively: whatever is stored, you get a mode and a list of good entries.
+const day = k => { const d = S.get("d:" + k, null); return { mode: isObj(d) ? oneOf(d.mode, ["rest", "train"], null) : null, items: isObj(d) && Array.isArray(d.items) ? d.items.map(cleanE).filter(Boolean) : [] }; };
 const saveDay = (k, d) => S.set("d:" + k, d);
 const modeOf = k => day(k).mode || "rest";
 const goalKcal = k => ST.kcal[modeOf(k)] || ST.kcal.rest;
@@ -115,9 +143,9 @@ const mealNow = () => { const h = new Date().getHours() + new Date().getMinutes(
 const calcN = (per, g) => { const n = {}; for (const k of ["kcal", "p", "c", "f", "fib", "sug", "salt"]) n[k] = per[k] == null ? null : per[k] * g / 100; return n; };
 
 /* ---------- products and favourites ---------- */
-const products = () => S.get("products", {});
+const products = () => { const p = S.get("products", {}); return isObj(p) ? Object.fromEntries(Object.entries(p).filter(([, v]) => isObj(v) && isObj(v.per)).map(([k, v]) => [k, { ...v, code: String(v.code ?? k), name: String(v.name ?? "").slice(0, 200) || "?", brand: typeof v.brand === "string" ? v.brand : "", per: cleanN(v.per), serving: v.serving ? num(v.serving, 0, 5000, null) : null }])) : {}; };
 const saveProduct = p => { const all = products(); all[p.code] = p; S.set("products", all); };
-const favs = () => S.get("favs", []);
+const favs = () => { const f = S.get("favs", []); return Array.isArray(f) ? f.filter(x => isObj(x) && typeof x.ref === "string" && isObj(x.per)).map(x => ({ ...x, name: String(x.name ?? "").slice(0, 200) || "?", per: cleanN(x.per), portions: Array.isArray(x.portions) ? x.portions.filter(p => isObj(p) && p.g > 0) : [], g: num(x.g, 1, 5000, 100) })) : []; };
 const isFav = ref => favs().some(f => f.ref === ref);
 const toggleFav = item => {
   const f = favs(), i = f.findIndex(x => x.ref === item.ref);
@@ -132,9 +160,10 @@ let toastT = 0;
 function toast(msg, undo) {
   let el = $(".toast");
   if (!el) { el = document.createElement("div"); el.className = "toast"; el.setAttribute("role", "status"); document.body.appendChild(el); }
-  el.className = "toast" + (undo ? "" : " solo");
+  el.className = "toast" + (undo ? "" : " solo") + (sheetEl ? " up" : "");
   el.innerHTML = `<span>${esc(msg)}</span>${undo ? `<button type="button">${t("undo")}</button>` : ""}`;
-  if (undo) el.querySelector("button").onclick = () => { undo(); el.classList.remove("on"); };
+  // Undo works once, however fast it's tapped.
+  if (undo) { let used = false; el.querySelector("button").onclick = () => { if (used) return; used = true; undo(); el.classList.remove("on"); }; }
   requestAnimationFrame(() => el.classList.add("on"));
   clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove("on"), 4000);
 }
@@ -146,7 +175,10 @@ function openSheet(title, body, foot = "", head = "") {
   scrimEl = document.createElement("div"); scrimEl.className = "scrim";
   sheetEl = document.createElement("div"); sheetEl.className = "sheet"; sheetEl.setAttribute("role", "dialog"); sheetEl.setAttribute("aria-modal", "true");
   sheetEl.innerHTML = `<div class="sh-h"><h2>${esc(title)}</h2>${head}<button class="icon" data-close aria-label="${t("close")}">${IC.x}</button></div><div class="sh-b">${body}</div>${foot ? `<div class="sh-f">${foot}</div>` : ""}`;
+  // A sheet on its way out takes no more taps, however fast they come.
+  const me = sheetEl; me.addEventListener("click", e => { if (sheetEl !== me) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
   document.body.append(scrimEl, sheetEl);
+  $(".toast")?.classList.add("up");
   scrimEl.onclick = () => closeSheet();
   sheetEl.querySelector("[data-close]").onclick = () => closeSheet();
   requestAnimationFrame(() => { scrimEl.classList.add("on"); sheetEl.classList.add("on"); });
@@ -157,6 +189,8 @@ function closeSheet(silent) {
   if (sheetCleanup) { sheetCleanup(); sheetCleanup = null; }
   if (!sheetEl) return;
   const s = sheetEl, c = scrimEl; sheetEl = scrimEl = null;
+  s.inert = true; s.style.pointerEvents = c.style.pointerEvents = "none";
+  $(".toast")?.classList.remove("up");
   s.classList.remove("on"); c.classList.remove("on");
   setTimeout(() => { s.remove(); c.remove(); }, 300);
   if (!silent && history.state?.sheet) history.back();
@@ -279,7 +313,6 @@ function renderOb() {
   if (s === STEP.install) mountGuide(app);
   bindOb();
 }
-const EMPH = ["fv", "fruit", "veg", "prot", "fib", "sug", "salt"];
 const emphHTML = cur => `<div class="fld"><span>${t("emphT")} <small class="small">${t("emphS")}</small></span><div class="pills">${EMPH.map(v => `<button class="pill" data-emph="${v}" aria-pressed="${cur.includes(v)}">${t("emph_" + v)}</button>`).join("")}</div></div>`;
 // "Fruit & veg" counts both together, so it doesn't sit next to "fruit" or "veg" on their own.
 const toggleEmph = (arr, v) => { const i = arr.indexOf(v); if (i >= 0) return arr.splice(i, 1);
@@ -294,11 +327,12 @@ function targetFields(src, track, diet = ST.diet) {
     ${n.map(k => `<label class="fld"><span>${t(NUTS.find(x => x[0] === k)[1])}</span><div class="inp"><input data-tn="${k}" type="number" inputmode="decimal" value="${src.tg[k]}"><em>g</em></div></label>`).join("")}</div>`;
 }
 function readTargets(root, dst) {
-  root.querySelectorAll("[data-tk]").forEach(i => { const v = parseFloat(i.value); if (v > 0) dst.kcal[i.dataset.tk] = Math.round(v); });
-  root.querySelectorAll("[data-tn]").forEach(i => { const v = parseFloat(String(i.value).replace(",", ".")); if (v >= 0) dst.tg[i.dataset.tn] = v; });
+  root.querySelectorAll("[data-tk]").forEach(i => { const v = num(i.value, 500, 15000, NaN); if (Number.isFinite(v)) dst.kcal[i.dataset.tk] = Math.round(v); });
+  if (dst.kcal.train < dst.kcal.rest) dst.kcal.train = dst.kcal.rest;
+  root.querySelectorAll("[data-tn]").forEach(i => { const v = num(i.value, 0, 2000, NaN); if (Number.isFinite(v)) dst.tg[i.dataset.tn] = v; });
 }
 function readBody(root, body) {
-  for (const k of ["age", "height", "weight"]) { const el = root.querySelector("#b-" + k) || root.querySelector(`[data-bd="${k}"]`); const v = parseFloat(String(el?.value).replace(",", ".")); if (v > 0) body[k] = clamp(v, k === "age" ? 13 : k === "height" ? 100 : 30, k === "age" ? 100 : k === "height" ? 230 : 300); }
+  for (const k of ["age", "height", "weight"]) { const el = root.querySelector("#b-" + k) || root.querySelector(`[data-bd="${k}"]`); const v = parseFloat(String(el?.value).replace(",", ".")); if (v > 0 && Number.isFinite(v)) body[k] = clamp(v, k === "age" ? 13 : k === "height" ? 100 : 30, k === "age" ? 100 : k === "height" ? 230 : 300); }
 }
 function bindOb() {
   app.querySelectorAll("[data-l]").forEach(b => b.onclick = () => { setLang(b.dataset.l); ST.lang = b.dataset.l; saveST(); renderOb(); });
@@ -440,6 +474,7 @@ function renderMain() {
 }
 
 /* ---------- logging ---------- */
+const MAX_G = 5000;
 function addEntry(item, g, meal) {
   const e = { id: uid(), ts: Date.now(), meal, name: item.name, sub: item.sub || "", ref: item.ref || null, g: g ?? null, per: item.per || null, n: item.per ? calcN(item.per, g) : item.n };
   const d = day(cur); d.items.push(e); saveDay(cur, d);
@@ -457,14 +492,14 @@ function openAmount(item, opts = {}) {
     ${item.sub ? `<p class="sub" style="margin:-8px 0 0">${esc(item.sub)}</p>` : ""}
     <div class="big"><b id="a-k">0</b><span>kcal</span></div>
     ${item.portions?.length ? `<div class="pills">${item.portions.map(p => `<button class="pill" data-pg="${p.g}">${esc(p.label)} · ${fmt(p.g)} g</button>`).join("")}</div>` : ""}
-    <div class="row2"><label class="fld" style="flex:1"><span>${t("gramsLabel")}</span><div class="inp"><input id="a-g" type="number" inputmode="decimal" min="0" value="${g}"><em>g</em></div></label></div>
+    <div class="row2"><label class="fld" style="flex:1"><span>${t("gramsLabel")}</span><div class="inp"><input id="a-g" type="number" inputmode="decimal" min="0" max="${MAX_G}" value="${g}"><em>g</em></div></label></div>
     <input id="a-r" type="range" min="0" max="${maxG}" step="1" value="${g}" aria-label="${t("gramsLabel")}">
     ${n.length ? `<div class="mini" id="a-n"></div>` : ""}
     <div class="fld"><span>${t("meal")}</span><div class="pills">${["b", "l", "d", "s"].map(m => `<button class="pill" data-m="${m}" aria-pressed="${m === meal}">${t("meal_" + m)}</button>`).join("")}</div></div>`,
     e ? `<div class="row2"><button class="btn ghost small" id="a-del" style="flex:none">${t("del")}</button><button class="btn" id="a-ok">${t("save")}</button></div>` : `<button class="btn" id="a-ok">${t("add")}</button>`, head);
   const gi = sh.querySelector("#a-g"), ri = sh.querySelector("#a-r");
   const upd = (from) => {
-    g = Math.max(0, parseFloat(String(from === "r" ? ri.value : gi.value).replace(",", ".")) || 0);
+    g = num(from === "r" ? ri.value : gi.value, 0, MAX_G, 0);
     if (from === "r") gi.value = g; else ri.value = Math.min(g, maxG);
     ri.style.setProperty("--v", (Math.min(g, maxG) / maxG * 100) + "%");
     const nn = calcN(item.per, g);
@@ -621,17 +656,17 @@ function openQuick(e) {
   const sh = openSheet(t("quickT"), `
     <label class="fld"><span>${t("kcal")}</span><div class="inp"><input id="q-k" type="number" inputmode="numeric" value="${isE ? Math.round(e.n.kcal || 0) : ""}" placeholder="0"><em>kcal</em></div></label>
     ${n.length ? `<div class="fields">${n.map(k => `<label class="fld"><span>${t(NUTS.find(x => x[0] === k)[1])}</span><div class="inp"><input data-qn="${k}" type="number" inputmode="decimal" value="${isE && e.n[k] != null ? Math.round(e.n[k]) : ""}" placeholder="0"><em>g</em></div></label>`).join("")}</div>` : ""}
-    <label class="fld"><span>${t("quickName")}</span><div class="inp"><input id="q-n" type="text" value="${isE ? esc(e.name) : ""}" placeholder="${t("quickNamePh")}"></div></label>
+    <label class="fld"><span>${t("quickName")}</span><div class="inp"><input id="q-n" type="text" maxlength="120" value="${isE ? esc(e.name) : ""}" placeholder="${t("quickNamePh")}"></div></label>
     <div class="fld"><span>${t("meal")}</span><div class="pills">${["b", "l", "d", "s"].map(m => `<button class="pill" data-m="${m}" aria-pressed="${m === meal}">${t("meal_" + m)}</button>`).join("")}</div></div>`,
     isE ? `<div class="row2"><button class="btn ghost small" id="q-del" style="flex:none">${t("del")}</button><button class="btn" id="q-ok">${t("save")}</button></div>` : `<button class="btn" id="q-ok">${t("add")}</button>`);
   sh.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { meal = b.dataset.m; sh.querySelectorAll("[data-m]").forEach(x => x.setAttribute("aria-pressed", x === b)); });
   if (!isE) setTimeout(() => sh.querySelector("#q-k").focus(), 320);
   sh.querySelector("#q-ok").onclick = () => {
-    const k = parseFloat(sh.querySelector("#q-k").value);
-    if (!(k >= 0) || sh.querySelector("#q-k").value === "") { sh.querySelector("#q-k").focus(); return; }
+    const kv = sh.querySelector("#q-k").value, k = num(kv, 0, 20000, NaN);
+    if (kv === "" || !(parseFloat(kv.replace(",", ".")) >= 0) || !Number.isFinite(k)) { sh.querySelector("#q-k").focus(); return; }
     const nn = { kcal: k, p: null, c: null, f: null, fib: null, sug: null, salt: null };
-    sh.querySelectorAll("[data-qn]").forEach(i => { const v = parseFloat(String(i.value).replace(",", ".")); nn[i.dataset.qn] = isFinite(v) ? v : null; });
-    const name = sh.querySelector("#q-n").value.trim() || t("quickT");
+    sh.querySelectorAll("[data-qn]").forEach(i => { nn[i.dataset.qn] = i.value === "" ? null : num(i.value, 0, 2000, null); });
+    const name = sh.querySelector("#q-n").value.trim().slice(0, 120) || t("quickT");
     if (isE) { const d = day(cur), x = d.items.find(y => y.id === e.id); if (x) Object.assign(x, { n: nn, name, meal }); saveDay(cur, d); closeSheet(); renderMain(); }
     else { closeSheet(); addEntry({ name, n: nn, ref: "q:" + norm(name) }, null, meal); }
   };
@@ -696,20 +731,21 @@ function openProductForm(pre = {}, unknown = false) {
   const lab = k => k === "kcal" ? t("kcal") : t(NUTS.find(x => x[0] === k)[1]);
   const sh = openSheet(unknown ? t("notFoundT") : t("createFood"), `
     ${unknown ? `<p class="sub" style="margin:-6px 0 0">${t("notFoundS")}</p>` : ""}
-    <label class="fld"><span>${t("prodName")}</span><div class="inp"><input id="pf-n" type="text" value="${esc(pre.name || "")}"></div></label>
-    <label class="fld"><span>${t("brand")}</span><div class="inp"><input id="pf-b" type="text" value="${esc(pre.brand || "")}"></div></label>
+    <label class="fld"><span>${t("prodName")}</span><div class="inp"><input id="pf-n" type="text" maxlength="120" value="${esc(pre.name || "")}"></div></label>
+    <label class="fld"><span>${t("brand")}</span><div class="inp"><input id="pf-b" type="text" maxlength="80" value="${esc(pre.brand || "")}"></div></label>
     <div class="grp">${t("per100")}</div>
     <div class="nutgrid">${fields.map(([k, u]) => `<label class="fld"><span>${lab(k)}${k === "kcal" ? " *" : ""}</span><div class="inp"><input data-pf="${k}" type="number" inputmode="decimal" placeholder="0"><em>${u}</em></div></label>`).join("")}</div>
     <label class="fld"><span>${t("serving")}</span><div class="inp"><input id="pf-s" type="number" inputmode="decimal" placeholder="${t("servingPh")}"><em>g</em></div></label>
     ${pre.code ? `<p class="small">EAN ${esc(pre.code)}</p>` : ""}`, `<button class="btn" id="pf-ok">${t("saveFood")}</button>`);
   setTimeout(() => sh.querySelector(pre.name ? '[data-pf="kcal"]' : "#pf-n").focus(), 320);
   sh.querySelector("#pf-ok").onclick = () => {
-    const name = sh.querySelector("#pf-n").value.trim(), kEl = sh.querySelector('[data-pf="kcal"]');
+    const name = sh.querySelector("#pf-n").value.trim().slice(0, 120), kEl = sh.querySelector('[data-pf="kcal"]');
     if (!name) { sh.querySelector("#pf-n").focus(); return; }
-    if (kEl.value === "") { kEl.focus(); return; }
+    // Per 100 g nothing has more than about 900 kcal (pure fat) or 100 g of anything.
+    if (!Number.isFinite(num(kEl.value, 0, 1000, NaN)) || parseFloat(kEl.value.replace(",", ".")) < 0) { kEl.focus(); return; }
     const per = {};
-    sh.querySelectorAll("[data-pf]").forEach(i => { const v = parseFloat(String(i.value).replace(",", ".")); per[i.dataset.pf] = isFinite(v) ? v : null; });
-    const p = { code: pre.code || "u:" + uid(), src: "user", name, brand: sh.querySelector("#pf-b").value.trim(), per, serving: parseFloat(sh.querySelector("#pf-s").value) || null };
+    sh.querySelectorAll("[data-pf]").forEach(i => { per[i.dataset.pf] = i.value === "" ? null : num(i.value, 0, i.dataset.pf === "kcal" ? 1000 : 100, null); });
+    const p = { code: pre.code || "u:" + uid(), src: "user", name, brand: sh.querySelector("#pf-b").value.trim().slice(0, 80), per, serving: num(sh.querySelector("#pf-s").value, 0, 5000, 0) || null };
     saveProduct(p); openAmount(prodItem(p));
   };
 }
@@ -776,7 +812,7 @@ function openSettings() {
     const f = ev.target.files[0]; if (!f) return;
     try {
       const j = JSON.parse(await f.text());
-      if (j.app !== "sousto" || typeof j.data !== "object") throw 0;
+      if (!isObj(j) || j.app !== "sousto" || !isObj(j.data)) throw 0;
       S.restore(j.data); ST = loadST(); if (ST.lang) setLang(ST.lang);
       closeSheet(); render(); toast(t("imported"));
     } catch (_) { toast(t("importBad")); }
@@ -804,7 +840,7 @@ async function importFromOldAddress() {
     const bin = Uint8Array.from(atob(m[2].replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
     const text = m[1] === "g" ? await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream("gzip"))).text() : new TextDecoder().decode(bin);
     const j = JSON.parse(text);
-    if (j.app !== "sousto" || typeof j.data !== "object") return;
+    if (!isObj(j) || j.app !== "sousto" || !isObj(j.data)) return;
     if (S.get("settings", {}).onboarded) return;
     S.restore(j.data); moved = true;
   } catch (_) {}

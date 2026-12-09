@@ -19,7 +19,7 @@ Bez účtu a bez serveru: všechno zůstává v prohlížeči v telefonu (Indexe
 - **Data:** stažení zálohy (JSON), obnovení ze zálohy, smazání všeho.
 
 ## Autoři a podpora
-Na stránce pro počítač v patičce a v aplikaci dole v Nastavení: „Made by ⭐ Hrot and Claude“ (pixelová hvězda Hrotu, odkaz na hrot.org) a tlačítko „♥ Support Sousto“. To otevře okno s podporou v pořadí Buy Me a Coffee, Liberapay, Bitcoin, Lightning, Monero (adresy jako na hrot.org/contact.html, `SUPPORT` v `js/app.js`).
+Na stránce pro počítač v patičce a v aplikaci dole v Nastavení: „Made by ⭐ Hrot and Claude“ (pixelová hvězda Hrotu, odkaz na hrot.org) a tlačítko „♥ Support me“ (česky „♥ Podpoř mě“). To otevře okno s podporou v pořadí Buy Me a Coffee, Liberapay, Bitcoin, Lightning, Monero (adresy jako na hrot.org/contact.html, `SUPPORT` v `js/app.js`).
 
 ## Soubory
 - `index.html`, `app.css`, `manifest.webmanifest`, `sw.js` (při každé změně souborů zvýšit `V`), `CNAME` (adresa sousto.hrot.org pro GitHub Pages)
