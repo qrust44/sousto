@@ -129,7 +129,8 @@ a.btn{color:var(--pis);text-decoration:none}
 .overmsg{text-align:center;color:var(--mut);font-size:14px;margin:-2px 0 8px}
 .nut{display:grid;gap:10px;margin:8px 0 16px}
 .nut.cols{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px}
-.nb .l{display:flex;justify-content:space-between;gap:6px;font-size:13px;font-weight:600}
+.nb .l{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 6px;font-size:13px;font-weight:600}
+.nut.cols .nb .l{flex-direction:column}
 .nb .l span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--mut)}
 .bar{height:10px;border-radius:9px;background:var(--line);overflow:hidden;margin-top:4px}
 .bar i{display:block;height:100%;border-radius:9px;background:var(--ras);transition:width .6s}
