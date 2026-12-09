@@ -22,10 +22,11 @@ Bez účtu a bez serveru: všechno zůstává v prohlížeči v telefonu (Indexe
 Na stránce pro počítač v patičce a v aplikaci dole v Nastavení: „Made by ⭐ Hrot and Claude“ (pixelová hvězda Hrotu, odkaz na hrot.org) a tlačítko „♥ Support Sousto“. To otevře okno s podporou v pořadí Buy Me a Coffee, Liberapay, Bitcoin, Lightning, Monero (adresy jako na hrot.org/contact.html, `SUPPORT` v `js/app.js`).
 
 ## Soubory
-- `index.html`, `app.css`, `manifest.webmanifest`, `sw.js` (při každé změně souborů zvýšit `V`)
+- `index.html`, `app.css`, `manifest.webmanifest`, `sw.js` (při každé změně souborů zvýšit `V`), `CNAME` (adresa sousto.hrot.org pro GitHub Pages)
 - `js/app.js` obrazovky a logika, `js/i18n.js` všechny texty (EN + CS), `js/foods.js` základní potraviny, `js/store.js` úložiště, `js/scan.js` čtečka a Open Food Facts
 - `fonts/` Unbounded a Figtree (OFL), `vendor/` ZXing (Apache 2.0) a qrcode-generator (MIT)
-- Ikony: `python3 make-icons.py` (potřebuje Pillow)
+- Ikony: `python3 make-icons.py` (potřebuje Pillow), logo jako SVG v křivkách: `python3 make-wordmark.py` (potřebuje fonttools)
+- `store/` snímky obrazovky (používá je i hrot.org v sekci Development → Apps)
 
 ## Identita
 Barvy: pistácie `#B5D06A`, okurka `#22351C`, malina `#E23D64` (bílkoviny, hlavní akce), žloutek `#FFC83D` (tréninkový den), smetana `#FBFAF3`, noc `#121A10`. Písma Unbounded (čísla, nadpisy) a Figtree (text). Logo: kruh s výrazným ukousnutím vpravo nahoře (tři oblouky, r = 13,5 na vzdálenosti 42 od středu), slovní značka malými písmeny „sousto“. Tón: kamarád, ne trenér, bez výčitek.
