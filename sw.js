@@ -1,7 +1,7 @@
 /* Sousto offline copy. The app's own files are kept in the browser, so it opens without internet.
    Barcode lookups (Open Food Facts) always go to the network and are never cached here;
    products you've scanned are saved by the app itself. Bump V when any file changes. */
-const V = "sousto-1.8.0";
+const V = "sousto-1.9.0";
 const CORE = [
   "./", "index.html", "app.css", "manifest.webmanifest",
   "js/app.js", "js/i18n.js", "js/foods.js", "js/store.js", "js/scan.js",
@@ -36,13 +36,13 @@ const TXT = {
   en: { b: ["Good morning ☀️", "What’s for breakfast? One tap and it’s in.", "Breakfast is in. {n} kcal left for today."],
         l: ["Lunch time 🍽️", "What did you have for lunch? {n} kcal left today.", "Lunch is in, nice. {n} kcal left today."],
         d: ["Dinner 🌙", "What’s for dinner? {n} kcal left today.", "Dinner is in. Have a good evening."],
-        w: ["Have a drink 💧", "So far {h} of {g} l today.", "You’ve drunk enough today. 👍", "A glass of water would do you good now.", "Drinks 💧"],
+        w: ["Have a drink 💧", "So far {h} of {g} today.", "You’ve drunk enough today. 👍", "A glass of water would do you good now.", "Drinks 💧"],
         kg: ["Morning weigh-in ⚖️", "Step on the scale and log it. Each weigh-in makes your trend more accurate."],
         test: ["Sousto", "This is what your reminders will look like. 👋"], left0: "Breakfast, lunch or dinner, one tap and it’s in." },
   cs: { b: ["Dobré ráno ☀️", "Co si dáš k snídani? Zapíšeš to jedním ťuknutím.", "Snídani máš zapsanou. Dnes ti zbývá {n} kcal."],
         l: ["Čas na oběd 🍽️", "Co bylo k obědu? Dnes ti zbývá {n} kcal.", "Oběd máš zapsaný, paráda. Zbývá {n} kcal."],
         d: ["Večeře 🌙", "Co bude k večeři? Dnes ti zbývá {n} kcal.", "Večeři máš zapsanou. Hezký večer."],
-        w: ["Napij se 💧", "Zatím {h} z {g} l.", "Dnes máš vypito dost. 👍", "Sklenice vody ti teď udělá dobře.", "Pití 💧"],
+        w: ["Napij se 💧", "Zatím {h} z {g}.", "Dnes máš vypito dost. 👍", "Sklenice vody ti teď udělá dobře.", "Pití 💧"],
         kg: ["Ranní vážení ⚖️", "Stoupni si na váhu a zapiš to. Každé vážení zpřesní tvůj trend."],
         test: ["Sousto", "Takhle budou vypadat připomínky. 👋"], left0: "Snídaně, oběd nebo večeře, jedním ťuknutím." }
 };
@@ -64,7 +64,10 @@ function words(k, s) {
   if (k === "b" || k === "l" || k === "d") body = fresh && s.meals.includes(k) ? L[2] : left ? L[1] : T.left0;
   if (k === "w") body = !s?.hGoal || !fresh ? L[3] : fresh && s.h >= s.hGoal ? L[2] : L[1];
   const title = k === "w" && body === L[2] ? L[4] : L[0];
-  return { title, body: body.replace("{n}", num(left)).replace("{h}", num((fresh ? s.h : 0) / 1000)).replace("{g}", num((s?.hGoal || 0) / 1000)), lang };
+  // Drinks in the phone's units: litres, UK pints or US fluid ounces.
+  const u = s?.u === "uk" ? [568.261, " pt", 1] : s?.u === "us" ? [29.5735, " fl oz", 0] : [1000, " l", 2];
+  const vol = ml => new Intl.NumberFormat(lang === "cs" ? "cs-CZ" : "en-US", { maximumFractionDigits: u[2] }).format(ml / u[0]);
+  return { title, body: body.replace("{n}", num(left)).replace("{h}", vol(fresh ? s.h : 0)).replace("{g}", vol(s?.hGoal || 0) + u[1]), lang };
 }
 self.addEventListener("push", e => {
   let k = "test"; try { k = e.data?.json()?.k || "test"; } catch (_) {}

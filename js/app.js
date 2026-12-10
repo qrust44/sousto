@@ -3,7 +3,7 @@ import { FOODS, norm, DIETS, fits, isFV, fvKind, IDEAS, ideaFits } from "./foods
 import * as S from "./store.js";
 import { startScan, lookupOFF, validEAN } from "./scan.js";
 
-const VERSION = "1.8.0";
+const VERSION = "1.9.0";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -63,13 +63,16 @@ const bites = (deg, R = 96, r = 13) => [-13, 0, 13].map(o => { const a = (deg + 
 const NUTS = [["p", "protein"], ["c", "carbs"], ["f", "fat"], ["fib", "fiber"], ["sug", "sugar"], ["salt", "salt"]];
 // What's shown for a tracking choice. Carnivore leaves out fibre: there's nothing to get it from.
 const tracked = (tr, diet = ST.diet) => ({ kcal: [], protein: ["p"], macros: ["p", "c", "f"], all: ["p", "c", "f", "fib", "sug", "salt"] }[tr] || ["p"]).filter(k => !(diet === "carni" && k === "fib"));
-const DEF = { lang: null, track: "protein", goal: "keep", diet: "omni", emph: [], auto: true, body: { sex: "m", age: 30, height: 175, weight: 75, act: 2, wk: 1, type: "gym", dur: 60 }, kcal: { rest: 2200, train: 2550 }, tg: { p: 120, c: 260, f: 75, fib: 30, sug: 55, salt: 5 }, onboarded: false, waterMode: "auto", water: 2000, adj: 0, snooze: null, rem: { on: false, list: [] } };
+const DEF = { lang: null, track: "protein", goal: "keep", diet: "omni", emph: [], auto: true, body: { sex: "m", age: 30, height: 175, weight: 75, act: 2, wk: 1, type: "gym", dur: 60 }, kcal: { rest: 2200, train: 2550 }, tg: { p: 120, c: 260, f: 75, fib: 30, sug: 55, salt: 5 }, onboarded: false, waterMode: "auto", water: 2000, adj: 0, snooze: null, rem: { on: false, list: [] }, units: "metric" };
 // Reminders: meals, three for drinks, weighing on one day of the week.
 const REM_DEF = [{ k: "b", on: false, t: "08:00" }, { k: "l", on: true, t: "12:30" }, { k: "d", on: true, t: "18:30" }, { k: "w", on: true, t: "10:00" }, { k: "w", on: true, t: "15:00" }, { k: "w", on: false, t: "19:00" }, { k: "kg", on: false, t: "07:30", d: 1 }];
 const EMPH = ["fv", "fruit", "veg", "prot", "fib", "sug", "salt"];
 // A number from anywhere (a field, a backup, an old version), kept within sane bounds; d if it isn't one.
 const num = (v, a, b, d) => { v = typeof v === "string" ? parseFloat(v.replace(",", ".")) : +v; return Number.isFinite(v) ? clamp(v, a, b) : d; };
 const oneOf = (v, list, d) => list.includes(v) ? v : d;
+const UNITS = ["metric", "uk", "us"];
+// A first guess from the phone's language: US English gets pounds and ounces, British English stone and pints.
+const guessUnits = () => { const l = (navigator.languages?.[0] || navigator.language || "").toLowerCase(); return /^en-(us|lr|mm)$/.test(l) ? "us" : l === "en-gb" ? "uk" : "metric"; };
 const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
 // Settings are read through this, so a broken backup or an old version can't break the app.
 function cleanST(raw) {
@@ -85,7 +88,8 @@ function cleanST(raw) {
     kcal: { rest, train: Math.round(num(k.train, rest, 15000, Math.max(rest, D.kcal.train))) }, tg: {},
     rem: { on: isObj(s.rem) && s.rem.on === true, list: REM_DEF.map((x, i) => { const r = isObj(s.rem) && Array.isArray(s.rem.list) && isObj(s.rem.list[i]) && s.rem.list[i].k === x.k ? s.rem.list[i] : {};
       return { k: x.k, on: typeof r.on === "boolean" ? r.on : x.on, t: typeof r.t === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(r.t) ? r.t : x.t, ...(x.k === "kg" ? { d: Number.isInteger(r.d) && r.d >= 0 && r.d <= 6 ? r.d : x.d } : {}) }; }) },
-    waterMode: oneOf(s.waterMode, ["auto", "custom", "off"], s.water === 0 ? "off" : "auto"), water: r50(num(s.water, 500, 6000, D.water)) || D.water, adj: r10(num(s.adj, -800, 800, 0)), snooze: typeof s.snooze === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.snooze) ? s.snooze : null
+    waterMode: oneOf(s.waterMode, ["auto", "custom", "off"], s.water === 0 ? "off" : "auto"), water: r50(num(s.water, 500, 6000, D.water)) || D.water, adj: r10(num(s.adj, -800, 800, 0)), snooze: typeof s.snooze === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.snooze) ? s.snooze : null,
+    units: oneOf(s.units, UNITS, s.onboarded ? "metric" : guessUnits())
   };
   for (const n of Object.keys(D.tg)) out.tg[n] = num(tg[n], 0, 2000, D.tg[n]);
   if (out.emph.includes("fv")) out.emph = out.emph.filter(v => v !== "fruit" && v !== "veg");
@@ -306,7 +310,7 @@ function renderOb() {
   } else if (s === STEP.body) {
     body = `<h1>${t("obBodyT")}</h1><p class="sub">${t("obBodyS")}</p>
       <div class="fld"><span>${t("sex")}</span><div class="pills">${["m", "f", "x"].map(v => `<button class="pill" data-set="sex" data-v="${v}" aria-pressed="${b.sex === v}">${t("sex_" + v)}</button>`).join("")}</div></div>
-      <div class="fields">${bodyField("age", b.age, t("years"))}${bodyField("height", b.height, "cm")}${bodyField("weight", b.weight, "kg")}</div>`;
+      ${unitsSeg()}${bodyFields(b)}`;
   } else if (s === STEP.move) {
     body = `<h1>${t("obMoveT")}</h1><p class="sub">${t("obMoveS")}</p><div class="opts" role="radiogroup">${[1, 2, 3, 4].map(v => opt("act", v, b.act, t("act_" + v), t("act_" + v + "_d"))).join("")}</div>`;
   } else if (s === STEP.train) {
@@ -333,7 +337,9 @@ const toggleEmph = (arr, v) => { const i = arr.indexOf(v); if (i >= 0) return ar
   arr.push(v); const drop = v === "fv" ? ["fruit", "veg"] : v === "fruit" || v === "veg" ? ["fv"] : [];
   for (const d of drop) { const j = arr.indexOf(d); if (j >= 0) arr.splice(j, 1); } };
 const syncEmph = (root, arr) => root.querySelectorAll("[data-emph]").forEach(b => b.setAttribute("aria-pressed", arr.includes(b.dataset.emph)));
-const bodyField = (k, v, unit) => `<label class="fld"><span>${t(k)}</span><div class="inp"><input id="b-${k}" type="number" inputmode="numeric" value="${v}" min="1" max="300"><em>${unit}</em></div></label>`;
+const bodyFields = b => `<div class="fields ${imp() ? "imp" : ""}"><label class="fld"><span>${t("age")}</span><div class="inp"><input id="b-age" type="number" inputmode="numeric" value="${b.age}" min="13" max="100"><em>${t("years")}</em></div></label>
+  <div class="fld"><span>${t("height")}</span>${uIn("h", "height", b.height)}</div><div class="fld"><span>${t("weight")}</span>${uIn("w", "weight", b.weight)}</div></div>`;
+const unitsSeg = () => `<div class="fld"><span>${t("units")}</span><div class="seg wide" role="group" aria-label="${t("units")}">${UNITS.map(u => `<button data-un="${u}" aria-pressed="${ST.units === u}">${t("u_" + u)}</button>`).join("")}</div></div>`;
 function targetFields(src, track, diet = ST.diet) {
   const n = tracked(track, diet);
   return `<div class="tg"><label class="fld"><span>${t("kcalRest")}</span><div class="inp"><input data-tk="rest" type="number" inputmode="numeric" value="${src.kcal.rest}"><em>kcal</em></div></label>
@@ -346,7 +352,9 @@ function readTargets(root, dst) {
   root.querySelectorAll("[data-tn]").forEach(i => { const v = num(i.value, 0, 2000, NaN); if (Number.isFinite(v)) dst.tg[i.dataset.tn] = v; });
 }
 function readBody(root, body) {
-  for (const k of ["age", "height", "weight"]) { const el = root.querySelector("#b-" + k) || root.querySelector(`[data-bd="${k}"]`); const v = parseFloat(String(el?.value).replace(",", ".")); if (v > 0 && Number.isFinite(v)) body[k] = clamp(v, k === "age" ? 13 : k === "height" ? 100 : 30, k === "age" ? 100 : k === "height" ? 230 : 300); }
+  const a = parseFloat(String(root.querySelector("#b-age")?.value).replace(",", ".")); if (a > 0 && Number.isFinite(a)) body.age = clamp(Math.round(a), 13, 100);
+  const h = readU(root, "height"); if (h > 0) body.height = clamp(Math.round(h * 10) / 10, 100, 230);
+  const w = readU(root, "weight"); if (w > 0) body.weight = clamp(Math.round(w * 100) / 100, 30, 300);
 }
 function bindOb() {
   app.querySelectorAll("[data-l]").forEach(b => b.onclick = () => { setLang(b.dataset.l); ST.lang = b.dataset.l; saveST(); renderOb(); });
@@ -356,6 +364,7 @@ function bindOb() {
     renderOb();
   });
   app.querySelectorAll("[data-emph]").forEach(b => b.onclick = () => { toggleEmph(ob.emph, b.dataset.emph); syncEmph(app, ob.emph); });
+  app.querySelectorAll("[data-un]").forEach(b => b.onclick = () => { readBody(app, ob.body); ST.units = b.dataset.un; saveST(); renderOb(); });
   app.querySelectorAll("[data-set]").forEach(b => b.onclick = () => { readBody(app, ob.body); const k = b.dataset.set; ob.body[k] = k === "dur" ? +b.dataset.v : b.dataset.v; renderOb(); });
   app.querySelectorAll("[data-ob]").forEach(b => b.onclick = async () => {
     const a = b.dataset.ob;
@@ -487,7 +496,7 @@ function renderMain() {
   $("#set").onclick = openSettings;
   $("#prog").onclick = openProgress;
   try { pushSummary(); } catch (_) {}
-  const wo = $("#wopen"); if (wo) { wo.onclick = () => openDrinks(); $("#wplus").onclick = () => addDrink("water", GLASS); }
+  const wo = $("#wopen"); if (wo) { wo.onclick = () => openDrinks(); $("#wplus").onclick = () => addDrink("water", imp() ? defMl("water") : GLASS); }
   app.querySelectorAll("[data-mm]").forEach(b => b.onclick = () => openMealMenu(b.dataset.mm));
   const cpd = $("#cpday"); if (cpd) cpd.onclick = () => copyTo(day(cur).items, t("copied2"));
   const ib = $("#idea"); if (ib) ib.onclick = () => openIdeas(ideaSlot());
@@ -543,7 +552,7 @@ function openAmount(item, opts = {}) {
   sh.querySelector("#a-ok").onclick = () => {
     if (!(g > 0)) { gi.focus(); return; }
     if (pick) return pick(item, g);
-    if (e) { const d = day(cur), x = d.items.find(y => y.id === e.id); if (x) { x.g = g; x.meal = meal; x.n = calcN(x.per, g); const dr = d.drinks.find(y => y.eid === x.id); if (dr) { dr.ml = Math.round(g); if (x.name.endsWith(" ml")) x.name = `${drinkName(dr.k)} ${fmt(dr.ml)} ml`; } } saveDay(cur, d); closeSheet(); renderMain(); }
+    if (e) { const d = day(cur), x = d.items.find(y => y.id === e.id); if (x) { x.g = g; x.meal = meal; x.n = calcN(x.per, g); const dr = d.drinks.find(y => y.eid === x.id); if (dr) { dr.ml = Math.round(g); if (/ (ml|fl oz)$/.test(x.name)) x.name = `${drinkName(dr.k)} ${fmtV(dr.ml)}`; } } saveDay(cur, d); closeSheet(); renderMain(); }
     else { closeSheet(); addEntry(item, g, meal); }
   };
   const del = sh.querySelector("#a-del");
@@ -799,6 +808,50 @@ function openProductForm(pre = {}, unknown = false) {
 const plural = (n, key) => t(key + (n === 1 ? "_1" : getLang() === "cs" && n >= 2 && n <= 4 ? "_2" : "_5"), { n: fmt(n) });
 const fmtL = ml => new Intl.NumberFormat(getLang() === "cs" ? "cs-CZ" : "en-US", { maximumFractionDigits: 2 }).format(ml / 1000);
 const fmtKg = v => new Intl.NumberFormat(getLang() === "cs" ? "cs-CZ" : "en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v);
+
+/* ---------- units: metric, UK (stone, pints), US (pounds, fluid ounces) ---------- */
+// Everything is kept metric (kg, cm, ml); only what's shown and typed changes. Food stays in grams, as on labels everywhere.
+const LB = 0.45359237, FLOZ = { uk: 28.4131, us: 29.5735 }, PINT = 568.261;
+const imp = () => ST.units !== "metric";
+const nf = (v, d = 0) => new Intl.NumberFormat(getLang() === "cs" ? "cs-CZ" : "en-US", { maximumFractionDigits: d }).format(v);
+// Body weight; a change in weight (UK in pounds: half a stone would say too little).
+function fmtW(kg) {
+  if (ST.units === "us") return `${nf(kg / LB, 1)} lb`;
+  if (ST.units === "uk") { const lb = Math.round(kg / LB); return `${Math.floor(lb / 14)} st ${lb % 14} lb`; }
+  return `${fmtKg(kg)} kg`;
+}
+const fmtWd = kg => imp() ? `${nf(kg / LB, 1)} lb` : `${fmtKg(kg)} kg`;
+// One drink, and a day's worth (litres, UK pints, US fluid ounces). volN is the number alone.
+const fmtV = ml => { if (!imp()) return `${fmt(ml)} ml`; const o = ml / FLOZ[ST.units]; return `${nf(o, o < 10 ? 1 : 0)} fl oz`; };
+const volN = ml => ST.units === "uk" ? nf(ml / PINT, 1) : ST.units === "us" ? nf(ml / FLOZ.us) : fmtL(ml);
+const volU = () => ST.units === "uk" ? "pt" : ST.units === "us" ? "fl oz" : "l";
+const fmtVL = ml => `${volN(ml)} ${volU()}`;
+const volIn = ml => ST.units === "uk" ? Math.round(ml / PINT * 10) / 10 : ST.units === "us" ? Math.round(ml / FLOZ.us) : ml / 1000;
+const volIn1 = v => imp() ? v * FLOZ[ST.units] : v; // one drink typed in fl oz or ml
+const DPILLS = () => ST.units === "us" ? [8, 12, 16, 20].map(o => Math.round(o * FLOZ.us)) : ST.units === "uk" ? [5, 10, 12, 20].map(o => Math.round(o * FLOZ.uk)) : [100, 250, 330, 500];
+// A drink's usual amount, moved to the nearest round size in ounces.
+const defMl = k => { const m = DRINK[k].ml; return imp() ? DPILLS().reduce((a, v) => Math.abs(v - m) < Math.abs(a - m) ? v : a) : m; };
+const volFrom = v => ST.units === "uk" ? v * PINT : ST.units === "us" ? v * FLOZ.us : v * 1000;
+// Weight and height boxes: one box in kg, cm and US pounds; two for stone + pounds and feet + inches.
+// readU gives kg or cm, or null when the boxes are empty or untouched (so nothing shifts by rounding).
+function uIn(kind, key, v, ph = "") {
+  const bx = (part, val, u) => `<div class="inp"><input data-u="${key}" data-up="${part}" type="number" inputmode="decimal" step="${part === "kg" || part === "lb" && ST.units === "us" ? 0.1 : 1}" value="${val}" ${ph && part !== "st" && part !== "ft" ? `placeholder="${esc(ph)}"` : ""} aria-label="${esc(t(kind === "w" ? "weight" : "height"))} ${u}"><em>${u}</em></div>`;
+  const has = v != null && Number.isFinite(v);
+  if (kind === "w") {
+    if (ST.units === "us") return bx("lb", has ? Math.round(v / LB * 10) / 10 : "", "lb");
+    if (ST.units === "uk") { const lb = has ? Math.round(v / LB) : null; return `<div class="u2">${bx("st", has ? Math.floor(lb / 14) : "", "st")}${bx("lb", has ? lb % 14 : "", "lb")}</div>`; }
+    return bx("kg", has ? Math.round(v * 10) / 10 : "", "kg");
+  }
+  if (imp()) { const i = has ? Math.round(v / 2.54) : null; return `<div class="u2">${bx("ft", has ? Math.floor(i / 12) : "", "ft")}${bx("in", has ? i % 12 : "", "in")}</div>`; }
+  return bx("cm", has ? Math.round(v) : "", "cm");
+}
+function readU(root, key, always = false) {
+  const els = [...root.querySelectorAll(`[data-u="${key}"]`)];
+  if (!els.length || els.every(e => String(e.value).trim() === "")) return null;
+  if (!always && els.every(e => e.value === e.defaultValue)) return null;
+  const f = { kg: 1, lb: LB, st: 14 * LB, cm: 1, ft: 30.48, in: 2.54 };
+  return els.reduce((a, e) => a + (parseFloat(String(e.value).replace(",", ".")) || 0) * f[e.dataset.up], 0);
+}
 const todayKey = () => S.dayKey(new Date());
 const addDays = (k, n) => { const d = S.parseDay(k); d.setDate(d.getDate() + n); return S.dayKey(d); };
 function download(blob, name) {
@@ -830,8 +883,8 @@ function waterGoal(k = cur) {
 function waterHTML(d, k) {
   const goal = waterGoal(k); if (!goal) return "";
   const h = hydration(d), pc = clamp(h / goal * 100, 0, 100);
-  return `<div class="water"><button class="wopen" id="wopen" aria-label="${t("drinksT")}"><span class="wi">${IC.drop}</span><span class="nb wb"><span class="l"><span>${t("water")} ${IC.right}</span><span>${fmtL(h)} / ${fmtL(goal)} l</span></span><span class="bar"><i style="width:${pc}%"></i></span></span></button>
-    <button class="icon sm wp" id="wplus" aria-label="${t("waterMore")}">${IC.plus}</button></div>`;
+  return `<div class="water"><button class="wopen" id="wopen" aria-label="${t("drinksT")}"><span class="wi">${IC.drop}</span><span class="nb wb"><span class="l"><span>${t("water")} ${IC.right}</span><span>${volN(h)} / ${fmtVL(goal)}</span></span><span class="bar"><i style="width:${pc}%"></i></span></span></button>
+    <button class="icon sm wp" id="wplus" aria-label="${t("waterMore", { v: fmtV(imp() ? defMl("water") : GLASS) })}">${IC.plus}</button></div>`;
 }
 const drinkName = k => t("dr_" + k);
 // Adds a drink to the day shown (and its calories as a food entry), with Undo.
@@ -839,12 +892,12 @@ function addDrink(k, ml) {
   const D = DRINK[k], d = day(cur), x = { id: uid(), k, ml: Math.round(clamp(ml, 1, 5000)), ts: Date.now(), eid: null };
   let kc = 0;
   if (D.per && D.per.kcal * x.ml / 100 >= 5) {
-    const e = { id: uid(), ts: x.ts, meal: mealNow(), name: `${drinkName(k)} ${fmt(x.ml)} ml`, sub: t("drinkSub"), ref: "dr:" + k, g: x.ml, per: D.per, n: calcN(D.per, x.ml) };
+    const e = { id: uid(), ts: x.ts, meal: mealNow(), name: `${drinkName(k)} ${fmtV(x.ml)}`, sub: t("drinkSub"), ref: "dr:" + k, g: x.ml, per: D.per, n: calcN(D.per, x.ml) };
     d.items.push(e); x.eid = e.id; kc = e.n.kcal;
   }
   d.drinks.push(x); saveDay(cur, d); closeSheet(); renderMain();
   const k0 = cur;
-  toast(t("drinkAdded", { ml: fmt(x.ml), name: drinkName(k).toLowerCase() }) + (kc ? ` · ${fmt(kc)} kcal` : ""), () => {
+  toast(t("drinkAdded", { ml: fmtV(x.ml), name: drinkName(k).toLowerCase() }) + (kc ? ` · ${fmt(kc)} kcal` : ""), () => {
     const dd = day(k0); dd.drinks = dd.drinks.filter(y => y.id !== x.id); dd.items = dd.items.filter(e => e.id !== x.eid); saveDay(k0, dd); renderMain();
   });
 }
@@ -854,32 +907,32 @@ function removeDrink(id) {
 }
 let lastDrink = "water";
 function openDrinks() {
-  let k = lastDrink, ml = DRINK[k].ml, typed = false;
+  let k = lastDrink, ml = defMl(k), typed = false;
   const sh = openSheet(t("drinksT"), `
     <div class="dgrid">${DRINKS.map(x => `<button class="dk" data-dk="${x.k}" aria-pressed="${x.k === k}"><span>${x.ic}</span>${esc(drinkName(x.k))}</button>`).join("")}</div>
-    <div class="fld"><span>${t("howMuch")}</span><div class="pills">${[100, 250, 330, 500].map(v => `<button class="pill" data-ml="${v}">${v} ml</button>`).join("")}</div></div>
-    <div class="inp"><input id="d-ml" type="number" inputmode="numeric" min="1" max="5000" aria-label="ml"><em>ml</em></div>
+    <div class="fld"><span>${t("howMuch")}</span><div class="pills">${DPILLS().map(v => `<button class="pill" data-ml="${v}">${fmtV(v)}</button>`).join("")}</div></div>
+    <div class="inp"><input id="d-ml" type="number" inputmode="decimal" min="0" step="${imp() ? 0.5 : 1}" aria-label="${imp() ? "fl oz" : "ml"}"><em>${imp() ? "fl oz" : "ml"}</em></div>
     <p class="small" id="d-note" style="margin:0"></p>
     <div id="d-list"></div>`, `<button class="btn" id="d-ok">${t("add")}</button>`);
   const inp = sh.querySelector("#d-ml");
   const upd = () => {
-    inp.value = ml || ""; const D = DRINK[k];
+    inp.value = ml ? (imp() ? Math.round(ml / FLOZ[ST.units] * 2) / 2 : ml) : ""; const D = DRINK[k];
     sh.querySelectorAll("[data-dk]").forEach(b => b.setAttribute("aria-pressed", b.dataset.dk === k));
     sh.querySelectorAll("[data-ml]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.ml === ml));
     const kc = D.per ? D.per.kcal * ml / 100 : 0, notes = [];
-    if (D.h < 1 && ml) notes.push(t("drinkCounts", { n: fmt(ml * D.h) }));
+    if (D.h < 1 && ml) notes.push(t("drinkCounts", { n: fmtV(ml * D.h) }));
     if (kc >= 5) notes.push(t("drinkKcal", { n: fmt(kc) }));
     sh.querySelector("#d-note").textContent = notes.join(" ");
   };
   const list = () => {
     const d = day(cur), box = sh.querySelector("#d-list");
-    box.innerHTML = d.drinks.length || d.water ? `<div class="grp">${t("drankToday", { n: fmtL(hydration(d)) })}</div><div class="list">${d.water ? `<div class="drow"><span>💧</span><span class="nm"><span>${t("dr_water")}</span></span><b>${fmt(d.water)} ml</b><button class="icon sm" data-dold aria-label="${t("del")}">${IC.x}</button></div>` : ""}${d.drinks.slice().reverse().map(x => `<div class="drow"><span>${DRINK[x.k].ic}</span><span class="nm"><span>${esc(drinkName(x.k))}</span><small>${new Date(x.ts).toLocaleTimeString(getLang() === "cs" ? "cs-CZ" : "en-GB", { hour: "2-digit", minute: "2-digit" })}</small></span><b>${fmt(x.ml)} ml</b><button class="icon sm" data-dx="${x.id}" aria-label="${t("del")}">${IC.x}</button></div>`).join("")}</div>` : "";
+    box.innerHTML = d.drinks.length || d.water ? `<div class="grp">${t("drankToday", { n: fmtVL(hydration(d)) })}</div><div class="list">${d.water ? `<div class="drow"><span>💧</span><span class="nm"><span>${t("dr_water")}</span></span><b>${fmtV(d.water)}</b><button class="icon sm" data-dold aria-label="${t("del")}">${IC.x}</button></div>` : ""}${d.drinks.slice().reverse().map(x => `<div class="drow"><span>${DRINK[x.k].ic}</span><span class="nm"><span>${esc(drinkName(x.k))}</span><small>${new Date(x.ts).toLocaleTimeString(getLang() === "cs" ? "cs-CZ" : "en-GB", { hour: "2-digit", minute: "2-digit" })}</small></span><b>${fmtV(x.ml)}</b><button class="icon sm" data-dx="${x.id}" aria-label="${t("del")}">${IC.x}</button></div>`).join("")}</div>` : "";
     box.querySelectorAll("[data-dx]").forEach(b => b.onclick = () => { removeDrink(b.dataset.dx); list(); renderMain(); });
     const old = box.querySelector("[data-dold]"); if (old) old.onclick = () => { const d2 = day(cur); d2.water = 0; saveDay(cur, d2); list(); renderMain(); };
   };
-  sh.querySelectorAll("[data-dk]").forEach(b => b.onclick = () => { k = lastDrink = b.dataset.dk; if (!typed) ml = DRINK[k].ml; upd(); });
+  sh.querySelectorAll("[data-dk]").forEach(b => b.onclick = () => { k = lastDrink = b.dataset.dk; if (!typed) ml = defMl(k); upd(); });
   sh.querySelectorAll("[data-ml]").forEach(b => b.onclick = () => { ml = +b.dataset.ml; typed = true; upd(); });
-  inp.oninput = () => { ml = Math.round(num(inp.value, 0, 5000, 0)); typed = true; sh.querySelectorAll("[data-ml]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.ml === ml)); const D = DRINK[k], kc = D.per ? D.per.kcal * ml / 100 : 0; sh.querySelector("#d-note").textContent = [D.h < 1 && ml ? t("drinkCounts", { n: fmt(ml * D.h) }) : "", kc >= 5 ? t("drinkKcal", { n: fmt(kc) }) : ""].filter(Boolean).join(" "); };
+  inp.oninput = () => { ml = Math.round(clamp(volIn1(num(inp.value, 0, 5000, 0)), 0, 5000)); typed = true; sh.querySelectorAll("[data-ml]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.ml === ml)); const D = DRINK[k], kc = D.per ? D.per.kcal * ml / 100 : 0; sh.querySelector("#d-note").textContent = [D.h < 1 && ml ? t("drinkCounts", { n: fmtV(ml * D.h) }) : "", kc >= 5 ? t("drinkKcal", { n: fmt(kc) }) : ""].filter(Boolean).join(" "); };
   sh.querySelector("#d-ok").onclick = () => { if (!(ml > 0)) { inp.focus(); return; } addDrink(k, ml); };
   upd(); list();
 }
@@ -904,7 +957,7 @@ const weights = () => { const w = S.get("weights", {}), o = {}; if (isObj(w)) fo
 const wList = () => Object.entries(weights()).sort(([a], [b]) => a < b ? -1 : 1).map(([k, v]) => ({ k, v, t: Math.round(S.parseDay(k).getTime() / 864e5) }));
 // Logging a weight also keeps the profile's weight current, so automatic targets follow it.
 function logWeight(v, k = todayKey()) {
-  const w = weights(); if (v == null) delete w[k]; else w[k] = Math.round(clamp(v, 20, 400) * 10) / 10; S.set("weights", w);
+  const w = weights(); if (v == null) delete w[k]; else w[k] = Math.round(clamp(v, 20, 400) * 100) / 100; S.set("weights", w);
   const last = wList().at(-1); if (last) { ST.body.weight = clamp(last.v, 30, 300); applyAuto(); saveST(); }
 }
 // A smoothed trend (about a tenth of each new weigh-in per day), so water and salt don't look like progress or failure.
@@ -964,7 +1017,7 @@ function openProgress() {
     const bars = rows.map(r => { const f = r.s.kcal / r.g; return `<div class="wc ${r.k === todayKey() ? "now" : ""}"><div class="wbar"><b class="gl" style="bottom:${(100 / MAXR).toFixed(1)}%"></b><i class="${f > 1.1 ? "hi" : ""}" style="height:${clamp(f / MAXR * 100, r.on ? 3 : 0, 100)}%"></i></div><span>${wd(r.k)}</span></div>`; }).join("");
     const stats = on.length ? [t("loggedN", { n: on.length }), t("avgK", { n: fmt(avg(r => r.s.kcal)), g: fmt(avg(r => r.g)) })]
       .concat(tracked(ST.track).includes("p") ? [t("avgP", { n: fmt(avg(r => r.s.p)) })] : [])
-      .concat(ST.waterMode !== "off" && rows.some(r => r.w) ? [t("avgW", { n: fmtL(r10(rows.filter(r => r.w).reduce((a, r) => a + r.w, 0) / rows.filter(r => r.w).length)) })] : []) : [t("weekNone")];
+      .concat(ST.waterMode !== "off" && rows.some(r => r.w) ? [t("avgW", { n: fmtVL(r10(rows.filter(r => r.w).reduce((a, r) => a + r.w, 0) / rows.filter(r => r.w).length)) })] : []) : [t("weekNone")];
     const wkLabel = wkOff ? t("weekTo", { d: S.parseDay(end).toLocaleDateString(lc, { day: "numeric", month: "numeric" }) }) : t("week");
     // Weight
     const wl = trend(wList()), last = wl.at(-1), todayW = weights()[todayKey()];
@@ -977,9 +1030,9 @@ function openProgress() {
       chart = `<div class="wcw"><svg class="wch" viewBox="0 0 ${W} ${H}" role="img" aria-label="${t("weightT")}">
         ${recent.map(p => `<circle cx="${x(p.t).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="3"/>`).join("")}
         <polyline points="${recent.map(p => `${x(p.t).toFixed(1)},${y(p.tr).toFixed(1)}`).join(" ")}"/></svg>
-        <span class="wax" style="top:${(y(hi - .4) / H * 100).toFixed(1)}%">${fmtKg(hi - .4)} kg</span><span class="wax" style="top:${(y(lo + .4) / H * 100).toFixed(1)}%">${fmtKg(lo + .4)} kg</span></div>`;
+        <span class="wax" style="top:${(y(hi - .4) / H * 100).toFixed(1)}%">${fmtW(hi - .4)}</span><span class="wax" style="top:${(y(lo + .4) / H * 100).toFixed(1)}%">${fmtW(lo + .4)}</span></div>`;
       const ref = [...wl].reverse().find(p => p.t <= last.t - 28) || wl[0], dd = last.t - ref.t;
-      if (dd >= 7) { const c = last.tr - ref.tr; change = t("wChange", { n: (c > 0.05 ? "+" : c < -0.05 ? "−" : "±") + fmtKg(Math.abs(c)), d: plural(dd, "days") }); }
+      if (dd >= 7) { const c = last.tr - ref.tr; change = t("wChange", { n: (c > 0.05 ? "+" : c < -0.05 ? "−" : "±") + fmtWd(Math.abs(c)), d: plural(dd, "days") }); }
     }
     // Smart target
     const ti = tuneInfo(), snoozed = ST.snooze && ST.snooze > todayKey();
@@ -993,18 +1046,18 @@ function openProgress() {
       <div class="card"><div class="ch"><h3>${wkLabel}</h3><div class="nav"><button class="icon sm" id="wk-p" aria-label="−7">${IC.left}</button><button class="icon sm" id="wk-n" aria-label="+7" ${wkOff ? "" : "disabled"}>${IC.right}</button></div></div>
         <div class="wk">${bars}</div>
         <p class="small" style="margin:0">${stats.map(esc).join(" · ")}</p></div>
-      <div class="card"><div class="ch"><h3>${t("weightT")}</h3>${last ? `<b class="wtr">${t("wTrend", { n: fmtKg(last.tr) })}</b>` : ""}</div>
+      <div class="card"><div class="ch"><h3>${t("weightT")}</h3>${last ? `<b class="wtr">${t("wTrend", { n: fmtW(last.tr) })}</b>` : ""}</div>
         ${chart || `<p class="small" style="margin:0">${t("wFirst")}</p>`}
         ${change ? `<p class="small" style="margin:0">${esc(change)}</p>` : ""}
-        <div class="row2"><label class="fld" style="flex:1"><span>${t("wToday")}</span><div class="inp"><input id="w-in" type="number" inputmode="decimal" step="0.1" min="20" max="400" value="${todayW ?? ""}" placeholder="${last ? fmtKg(last.v) : ""}"><em>kg</em></div></label><button class="btn small" id="w-ok" style="align-self:end">${todayW ? t("save") : t("wLog")}</button></div>
+        <div class="row2"><label class="fld" style="flex:1"><span>${t("wToday")}</span>${uIn("w", "win", todayW, last && ST.units !== "uk" ? (ST.units === "us" ? nf(last.v / LB, 1) : fmtKg(last.v)) : "")}</label><button class="btn small" id="w-ok" style="align-self:end">${todayW ? t("save") : t("wLog")}</button></div>
         <p class="small" style="margin:0">${t("wHint")}</p>
-        ${wl.length ? `<details ${wOpen ? "open" : ""} id="w-det"><summary class="small">${t("wEntries")}</summary><div class="list">${[...wl].reverse().slice(0, 60).map(p => `<div class="wrow"><span>${esc(S.parseDay(p.k).toLocaleDateString(lc, { day: "numeric", month: "short", year: "numeric" }))}</span><b>${fmtKg(p.v)} kg</b><button class="icon sm" data-wdel="${p.k}" aria-label="${t("del")}">${IC.x}</button></div>`).join("")}</div></details>` : ""}</div>
+        ${wl.length ? `<details ${wOpen ? "open" : ""} id="w-det"><summary class="small">${t("wEntries")}</summary><div class="list">${[...wl].reverse().slice(0, 60).map(p => `<div class="wrow"><span>${esc(S.parseDay(p.k).toLocaleDateString(lc, { day: "numeric", month: "short", year: "numeric" }))}</span><b>${fmtW(p.v)}</b><button class="icon sm" data-wdel="${p.k}" aria-label="${t("del")}">${IC.x}</button></div>`).join("")}</div></details>` : ""}</div>
       <div class="card"><h3>${t("tuneT")}</h3>${tuneHTML}${ST.adj && ST.auto ? `<button class="link" id="t-reset" style="justify-self:start;padding:4px 0">${t("tuneReset")}</button>` : ""}</div>`;
     box.querySelector("#wk-p").onclick = () => { wkOff = Math.min(wkOff + 1, 520); draw(); };
     box.querySelector("#wk-n").onclick = () => { wkOff = Math.max(0, wkOff - 1); draw(); };
-    const wi = box.querySelector("#w-in");
-    const saveW = () => { const v = num(wi.value, 20, 400, NaN); if (!Number.isFinite(v) || parseFloat(wi.value.replace(",", ".")) < 20) { wi.focus(); return; } logWeight(v); toast(t("wSaved")); draw(); renderMain(); };
-    box.querySelector("#w-ok").onclick = saveW; wi.onkeydown = e => { if (e.key === "Enter") saveW(); };
+    const wi = box.querySelector('[data-u="win"]');
+    const saveW = () => { const v = readU(box, "win", true); if (!(v >= 20 && v <= 400)) { wi.focus(); return; } logWeight(v); toast(t("wSaved")); draw(); renderMain(); };
+    box.querySelector("#w-ok").onclick = saveW; box.querySelectorAll('[data-u="win"]').forEach(x => x.onkeydown = e => { if (e.key === "Enter") saveW(); });
     const det = box.querySelector("#w-det"); if (det) det.ontoggle = () => { wOpen = det.open; };
     box.querySelectorAll("[data-wdel]").forEach(b => b.onclick = () => { const k = b.dataset.wdel, v = weights()[k]; logWeight(null, k); draw(); renderMain(); toast(t("deleted"), () => { logWeight(v, k); draw(); renderMain(); }); });
     const yes = box.querySelector("#t-yes"); if (yes) yes.onclick = () => { applyTune(ti); toast(t("tuneDone")); draw(); renderMain(); };
@@ -1163,7 +1216,7 @@ const u8 = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "
 function pushSummary() {
   if (!ST.rem.on) return;
   const k = todayKey(), d = day(k), s = sumDay(k);
-  S.set("push", { day: k, lang: getLang(), left: Math.round(goalKcal(k) - s.kcal), goal: goalKcal(k), meals: [...new Set(d.items.map(e => e.meal))], h: hydration(d), hGoal: waterGoal(k) });
+  S.set("push", { day: k, lang: getLang(), left: Math.round(goalKcal(k) - s.kcal), goal: goalKcal(k), meals: [...new Set(d.items.map(e => e.meal))], h: hydration(d), hGoal: waterGoal(k), u: ST.units });
 }
 async function remSync(fresh) {
   const reg = await navigator.serviceWorker.ready;
@@ -1235,10 +1288,11 @@ function openSettings() {
   const b = ST.body;
   const sel = (id, vals, cur, lab) => `<div class="inp"><select id="${id}">${vals.map(v => `<option value="${v}" ${v == cur ? "selected" : ""}>${esc(lab(v))}</option>`).join("")}</select></div>`;
   const sh = openSheet(t("settings"), `
-    <div class="setgrp"><h3>${t("language")}</h3><div class="seg" role="group"><button data-l="en" aria-pressed="${getLang() === "en"}">English</button><button data-l="cs" aria-pressed="${getLang() === "cs"}">Čeština</button></div></div>
+    <div class="setgrp"><h3>${t("language")}</h3><div class="seg wide" role="group"><button data-l="en" aria-pressed="${getLang() === "en"}">English</button><button data-l="cs" aria-pressed="${getLang() === "cs"}">Čeština</button></div></div>
+    <div class="setgrp"><h3>${t("units")}</h3><div class="seg wide" role="group" aria-label="${t("units")}">${UNITS.map(u => `<button data-un="${u}" aria-pressed="${ST.units === u}">${t("u_" + u)}</button>`).join("")}</div><p class="small" style="margin:0">${t("u_" + ST.units + "_d")}</p></div>
     <div class="setgrp"><h3>${t("tracking")}</h3><div class="pills">${["kcal", "protein", "macros", "all"].map(v => `<button class="pill" data-tr="${v}" aria-pressed="${ST.track === v}">${t("trk_" + v)}</button>`).join("")}</div></div>
     <div class="setgrp"><h3>${t("water")}</h3><div class="pills">${["auto", "custom", "off"].map(v => `<button class="pill" data-wm="${v}" aria-pressed="${ST.waterMode === v}">${v === "auto" ? `${t("wAuto")} · <span id="w-auto"></span>` : t("w_" + v)}</button>`).join("")}</div>
-      <label class="fld ${ST.waterMode === "custom" ? "" : "hide"}" id="w-cust"><span>${t("wGoal")}</span><div class="inp"><input id="w-goal" type="number" inputmode="decimal" step="0.1" min="0.5" max="6" value="${ST.water / 1000}"><em>l</em></div></label>
+      <label class="fld ${ST.waterMode === "custom" ? "" : "hide"}" id="w-cust"><span>${t("wGoal")}</span><div class="inp"><input id="w-goal" type="number" inputmode="decimal" step="${ST.units === "us" ? 1 : 0.1}" value="${volIn(ST.water)}"><em>${volU()}</em></div></label>
       <p class="small" style="margin:0" id="w-note"></p></div>
     <div class="setgrp" id="remg"><h3>${t("remT")}</h3><div class="remb" style="display:grid;gap:10px">${remHTML()}</div></div>
     <div class="setgrp" id="eat"><h3>${t("eatStyle")}</h3><div class="pills">${DIETS.map(v => `<button class="pill" data-diet="${v}" aria-pressed="${ST.diet === v}">${t("diet_" + v)}</button>`).join("")}</div>${emphHTML(ST.emph)}</div>
@@ -1246,7 +1300,7 @@ function openSettings() {
     <div class="setgrp" id="prof"><h3>${t("profile")}</h3>
       <div class="pills">${["lose", "keep", "gain"].map(v => `<button class="pill" data-goal="${v}" aria-pressed="${ST.goal === v}">${t("goal_" + v)}</button>`).join("")}</div>
       <div class="pills">${["m", "f", "x"].map(v => `<button class="pill" data-sx="${v}" aria-pressed="${b.sex === v}">${t("sex_" + v)}</button>`).join("")}</div>
-      <div class="fields">${["age", "height", "weight"].map(k => `<label class="fld"><span>${t(k)}</span><div class="inp"><input data-bd="${k}" type="number" inputmode="numeric" value="${b[k]}"><em>${k === "age" ? t("years") : k === "height" ? "cm" : "kg"}</em></div></label>`).join("")}</div>
+      ${bodyFields(b)}
       <label class="fld"><span>${t("obMoveT")}</span>${sel("s-act", [1, 2, 3, 4], b.act, v => t("act_" + v))}</label>
       <label class="fld"><span>${t("obTrainT")}</span>${sel("s-wk", [0, 1, 2, 3], b.wk, v => t("wk_" + v))}</label>
       <div class="tg"><label class="fld"><span>${t("ttype")}</span>${sel("s-type", ["gym", "cardio", "mixed", "sport"], b.type, v => t("type_" + v))}</label>
@@ -1281,12 +1335,13 @@ function openSettings() {
   sh.querySelector("#prof").addEventListener("input", live);
   sh.querySelector("#prof").addEventListener("change", live);
   sh.querySelectorAll("[data-l]").forEach(x => x.onclick = () => { readAll(); setLang(x.dataset.l); ST.lang = x.dataset.l; saveST(); if (ST.rem.on) remLater(); closeSheet(true); renderMain(); openSettings(); });
+  sh.querySelectorAll("[data-un]").forEach(x => x.onclick = () => { if (x.dataset.un === ST.units) return; readAll(); readW(); if (ST.body.weight !== w0) logWeight(ST.body.weight); ST.units = x.dataset.un; saveST(); if (ST.rem.on) remLater(); closeSheet(true); renderMain(); openSettings(); });
   sh.querySelectorAll("[data-tr]").forEach(x => x.onclick = () => { readAll(); ST.track = x.dataset.tr; sh.querySelectorAll("[data-tr]").forEach(y => y.setAttribute("aria-pressed", y === x)); drawTg(); });
   sh.querySelectorAll("[data-goal]").forEach(x => x.onclick = () => { readAll(); ST.goal = x.dataset.goal; sh.querySelectorAll("[data-goal]").forEach(y => y.setAttribute("aria-pressed", y === x)); live(); });
   sh.querySelectorAll("[data-diet]").forEach(x => x.onclick = () => { readAll(); ST.diet = x.dataset.diet; sh.querySelectorAll("[data-diet]").forEach(y => y.setAttribute("aria-pressed", y === x)); if (ST.auto) applyAuto(); drawTg(); });
   sh.querySelectorAll("[data-emph]").forEach(x => x.onclick = () => { readAll(); toggleEmph(ST.emph, x.dataset.emph); syncEmph(sh, ST.emph); if (ST.auto) applyAuto(); drawTg(); });
-  const wNote = () => { sh.querySelector("#w-auto").textContent = fmtL(r50(clamp(num(sh.querySelector('[data-bd="weight"]').value, 30, 300, ST.body.weight) * 30, 1200, 5000))) + " l"; sh.querySelector("#w-note").textContent = ST.waterMode === "auto" ? t("wAutoS") : ST.waterMode === "custom" ? t("wCustS") : ""; };
-  const readW = () => { const v = num(sh.querySelector("#w-goal").value, .5, 6, null); if (v != null) ST.water = r50(v * 1000); };
+  const wNote = () => { sh.querySelector("#w-auto").textContent = fmtVL(r50(clamp(clamp(readU(sh, "weight", true) ?? ST.body.weight, 30, 300) * 30, 1200, 5000))); sh.querySelector("#w-note").textContent = ST.waterMode === "auto" ? t(imp() ? "wAutoSi" : "wAutoS") : ST.waterMode === "custom" ? t("wCustS") : ""; };
+  const readW = () => { const el = sh.querySelector("#w-goal"); if (el.value === el.defaultValue) return; const v = parseFloat(String(el.value).replace(",", ".")); if (v > 0) ST.water = clamp(r50(volFrom(v)), 500, 6000); };
   bindRem(sh);
   sh.querySelectorAll("[data-wm]").forEach(x => x.onclick = () => { readW(); ST.waterMode = x.dataset.wm; sh.querySelectorAll("[data-wm]").forEach(y => y.setAttribute("aria-pressed", y === x)); sh.querySelector("#w-cust").classList.toggle("hide", ST.waterMode !== "custom"); wNote(); if (ST.waterMode === "custom") sh.querySelector("#w-goal").focus(); });
   sh.querySelector("#prof").addEventListener("input", wNote); wNote();
@@ -1358,6 +1413,12 @@ async function importFromOldAddress() {
   let lastToday = S.dayKey(new Date());
   setInterval(() => { const k = S.dayKey(new Date()); if (k !== lastToday) { if (cur === lastToday) { cur = k; if (ST.onboarded && !sheetEl) renderMain(); } lastToday = k; } }, 60000);
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+    // A new version takes over in the background. Reload into it the moment nobody would notice:
+    // right away if nothing is open, otherwise the next time the app goes to the background.
+    let hadCtl = !!navigator.serviceWorker.controller, swap = false;
+    const reload = () => { if (!swap) return; swap = false; location.reload(); };
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (!hadCtl) { hadCtl = true; return; } swap = true; if (!sheetEl && ST.onboarded && !document.querySelector("input:focus, textarea:focus")) reload(); });
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") reload(); else navigator.serviceWorker.getRegistration().then(r => r?.update()).catch(() => {}); });
     navigator.serviceWorker.register("sw.js").then(remDaily).catch(() => {});
     navigator.serviceWorker.addEventListener("message", e => { if (e.data?.go) { closeSheet(true); goTo(e.data.go); } });
   }

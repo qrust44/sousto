@@ -58,6 +58,10 @@ a.btn{color:var(--pis);text-decoration:none}
 .seg button{border:0;background:none;padding:8px 16px;min-height:40px;font-weight:700}
 .seg button[aria-pressed=true]{background:var(--pick);color:var(--pis)}
 .guide .seg{display:flex}.guide .seg button{flex:1}
+.seg.wide{display:flex;width:100%}.seg.wide button{flex:1;padding-inline:8px}
+/* Two boxes for one value: stone + pounds, feet + inches */
+.u2{display:flex;gap:6px}.u2 .inp{flex:1;min-width:0;padding:0 8px}.u2 .inp em{padding-inline-start:3px}
+.fields.imp{grid-template-columns:repeat(2,minmax(0,1fr))}.fields.imp>.fld:first-child{grid-column:1/-1;max-width:calc(50% - 5px)}
 @media(prefers-color-scheme:dark){.seg button[aria-pressed=true]{background:var(--pis);color:var(--pick)}}
 .opts{display:grid;gap:10px}
 .opt{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;text-align:start;width:100%;border:2px solid var(--line);background:var(--card);border-radius:20px;padding:14px 16px;min-height:64px}
