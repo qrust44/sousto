@@ -1,7 +1,7 @@
 /* Sousto offline copy. The app's own files are kept in the browser, so it opens without internet.
    Barcode lookups (Open Food Facts) always go to the network and are never cached here;
    products you've scanned are saved by the app itself. Bump V when any file changes. */
-const V = "sousto-1.7.0";
+const V = "sousto-1.7.1";
 const CORE = [
   "./", "index.html", "app.css", "manifest.webmanifest",
   "js/app.js", "js/i18n.js", "js/foods.js", "js/store.js", "js/scan.js",

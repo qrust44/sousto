@@ -384,3 +384,17 @@ details summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
 @media(prefers-color-scheme:dark){.btn.small{color:var(--pick)}.btn.ghost.small{color:var(--ink)}}
 .wcw{position:relative}
 .wcw .wax{position:absolute;right:0;transform:translateY(-50%);font-size:12px;color:var(--mut);pointer-events:none;font-variant-numeric:tabular-nums}
+.water .wopen{display:flex;align-items:center;gap:10px;flex:1;background:none;border:0;padding:4px 0;text-align:start;min-height:44px}
+.water .wopen .l span:first-child{display:inline-flex;align-items:center;gap:2px}
+.water .wopen .l svg{width:14px;height:14px;fill:none;stroke:var(--mut);stroke-width:2.6;stroke-linecap:round}
+.water .wb .bar{display:block}
+.water .wb .l{display:flex}
+.dgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.dk{display:grid;justify-items:center;gap:2px;background:var(--card);border:2px solid var(--line);border-radius:16px;padding:10px 4px;font-size:13px;font-weight:600;line-height:1.2;text-align:center;min-height:74px}
+.dk span{font-size:24px;line-height:1.2}
+.dk[aria-pressed=true]{border-color:var(--pisd);background:color-mix(in srgb,var(--pis) 25%,var(--card))}
+.drow{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:6px 0}
+.drow>span:first-child{font-size:20px;width:26px;text-align:center}
+.drow .nm{display:grid;flex:1}.drow .nm small{color:var(--mut);font-size:12px}
+.drow b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.drow .icon.sm{background:none;color:var(--mut)}

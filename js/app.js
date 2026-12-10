@@ -3,13 +3,13 @@ import { FOODS, norm, DIETS, fits, isFV, fvKind, IDEAS, ideaFits } from "./foods
 import * as S from "./store.js";
 import { startScan, lookupOFF, validEAN } from "./scan.js";
 
-const VERSION = "1.7.0";
+const VERSION = "1.7.1";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-const r5 = v => Math.round(v / 5) * 5, r10 = v => Math.round(v / 10) * 10;
+const r5 = v => Math.round(v / 5) * 5, r10 = v => Math.round(v / 10) * 10, r50 = v => Math.round(v / 50) * 50;
 
 const ua = navigator.userAgent;
 const isIOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
@@ -63,8 +63,7 @@ const bites = (deg, R = 96, r = 13) => [-13, 0, 13].map(o => { const a = (deg + 
 const NUTS = [["p", "protein"], ["c", "carbs"], ["f", "fat"], ["fib", "fiber"], ["sug", "sugar"], ["salt", "salt"]];
 // What's shown for a tracking choice. Carnivore leaves out fibre: there's nothing to get it from.
 const tracked = (tr, diet = ST.diet) => ({ kcal: [], protein: ["p"], macros: ["p", "c", "f"], all: ["p", "c", "f", "fib", "sug", "salt"] }[tr] || ["p"]).filter(k => !(diet === "carni" && k === "fib"));
-const DEF = { lang: null, track: "protein", goal: "keep", diet: "omni", emph: [], auto: true, body: { sex: "m", age: 30, height: 175, weight: 75, act: 2, wk: 1, type: "gym", dur: 60 }, kcal: { rest: 2200, train: 2550 }, tg: { p: 120, c: 260, f: 75, fib: 30, sug: 55, salt: 5 }, onboarded: false, water: 2000, adj: 0, snooze: null };
-const WATER = [0, 1500, 2000, 2500, 3000];
+const DEF = { lang: null, track: "protein", goal: "keep", diet: "omni", emph: [], auto: true, body: { sex: "m", age: 30, height: 175, weight: 75, act: 2, wk: 1, type: "gym", dur: 60 }, kcal: { rest: 2200, train: 2550 }, tg: { p: 120, c: 260, f: 75, fib: 30, sug: 55, salt: 5 }, onboarded: false, waterMode: "auto", water: 2000, adj: 0, snooze: null };
 const EMPH = ["fv", "fruit", "veg", "prot", "fib", "sug", "salt"];
 // A number from anywhere (a field, a backup, an old version), kept within sane bounds; d if it isn't one.
 const num = (v, a, b, d) => { v = typeof v === "string" ? parseFloat(v.replace(",", ".")) : +v; return Number.isFinite(v) ? clamp(v, a, b) : d; };
@@ -82,7 +81,7 @@ function cleanST(raw) {
       weight: num(b.weight, 30, 300, D.body.weight), act: Math.round(num(b.act, 1, 4, D.body.act)), wk: Math.round(num(b.wk, 0, 3, D.body.wk)),
       type: oneOf(b.type, ["gym", "cardio", "mixed", "sport"], D.body.type), dur: oneOf(+b.dur, [30, 45, 60, 90], D.body.dur) },
     kcal: { rest, train: Math.round(num(k.train, rest, 15000, Math.max(rest, D.kcal.train))) }, tg: {},
-    water: oneOf(+s.water, WATER, D.water), adj: r10(num(s.adj, -800, 800, 0)), snooze: typeof s.snooze === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.snooze) ? s.snooze : null
+    waterMode: oneOf(s.waterMode, ["auto", "custom", "off"], s.water === 0 ? "off" : "auto"), water: r50(num(s.water, 500, 6000, D.water)) || D.water, adj: r10(num(s.adj, -800, 800, 0)), snooze: typeof s.snooze === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.snooze) ? s.snooze : null
   };
   for (const n of Object.keys(D.tg)) out.tg[n] = num(tg[n], 0, 2000, D.tg[n]);
   if (out.emph.includes("fv")) out.emph = out.emph.filter(v => v !== "fruit" && v !== "veg");
@@ -140,7 +139,7 @@ const cleanE = e => isObj(e) ? { ...e, id: String(e.id || uid()), meal: oneOf(e.
   per: isObj(e.per) ? cleanN(e.per) : null, n: cleanN(e.n), ts: num(e.ts, 0, 1e14, 0),
   fvp: isObj(e.fvp) ? { fruit: num(e.fvp.fruit, 0, 100, 0), veg: num(e.fvp.veg, 0, 100, 0) } : null } : null;
 // One day's log, read defensively: whatever is stored, you get a mode and a list of good entries.
-const day = k => { const d = S.get("d:" + k, null); return { mode: isObj(d) ? oneOf(d.mode, ["rest", "train"], null) : null, water: isObj(d) ? Math.round(num(d.water, 0, 10000, 0)) : 0, items: isObj(d) && Array.isArray(d.items) ? d.items.map(cleanE).filter(Boolean) : [] }; };
+const day = k => { const d = S.get("d:" + k, null); return { mode: isObj(d) ? oneOf(d.mode, ["rest", "train"], null) : null, water: isObj(d) ? Math.round(num(d.water, 0, 10000, 0)) : 0, drinks: isObj(d) && Array.isArray(d.drinks) ? d.drinks.filter(isObj).map(x => ({ id: String(x.id || uid()), k: DRINK[x.k] ? x.k : "water", ml: Math.round(num(x.ml, 0, 5000, 0)), ts: num(x.ts, 0, 1e14, 0), eid: typeof x.eid === "string" ? x.eid : null })).filter(x => x.ml > 0) : [], items: isObj(d) && Array.isArray(d.items) ? d.items.map(cleanE).filter(Boolean) : [] }; };
 const saveDay = (k, d) => S.set("d:" + k, d);
 const modeOf = k => day(k).mode || "rest";
 const goalKcal = k => ST.kcal[modeOf(k)] || ST.kcal.rest;
@@ -463,7 +462,7 @@ function renderMain() {
   ${over ? `<p class="overmsg">${t("overMsg")}</p>` : ""}
   ${n.length ? `<div class="nut ${n.length >= 3 ? "cols" : ""}">${n.map(nb).join("")}</div>` : ""}
   ${FVC.filter(c => ST.emph.includes(c.k)).map(c => fvHTML(c, sum[c.k])).join("")}
-  ${waterHTML(d)}
+  ${waterHTML(d, cur)}
   <div class="acts">${["scan", "search", "quick", "recent"].map(a => `<button class="act" data-a="${a}"><span>${IC[a]}</span>${t(a)}</button>`).join("")}</div>
   ${isToday ? ideaCard(left, sum) : ""}
   ${meals || `<div class="emptyst"><b>${t("empty")}</b>${t("emptyHint")}</div>`}
@@ -483,7 +482,7 @@ function renderMain() {
   $("#mode").onclick = () => { const dd = day(cur); dd.mode = modeOf(cur) === "train" ? "rest" : "train"; saveDay(cur, dd); renderMain(); };
   $("#set").onclick = openSettings;
   $("#prog").onclick = openProgress;
-  app.querySelectorAll("[data-w]").forEach(b => b.onclick = () => { const dd = day(cur); dd.water = clamp(dd.water + +b.dataset.w * GLASS, 0, 10000); saveDay(cur, dd); renderMain(); });
+  const wo = $("#wopen"); if (wo) { wo.onclick = () => openDrinks(); $("#wplus").onclick = () => addDrink("water", GLASS); }
   app.querySelectorAll("[data-mm]").forEach(b => b.onclick = () => openMealMenu(b.dataset.mm));
   const cpd = $("#cpday"); if (cpd) cpd.onclick = () => copyTo(day(cur).items, t("copied2"));
   const ib = $("#idea"); if (ib) ib.onclick = () => openIdeas(ideaSlot());
@@ -539,7 +538,7 @@ function openAmount(item, opts = {}) {
   sh.querySelector("#a-ok").onclick = () => {
     if (!(g > 0)) { gi.focus(); return; }
     if (pick) return pick(item, g);
-    if (e) { const d = day(cur), x = d.items.find(y => y.id === e.id); if (x) { x.g = g; x.meal = meal; x.n = calcN(x.per, g); } saveDay(cur, d); closeSheet(); renderMain(); }
+    if (e) { const d = day(cur), x = d.items.find(y => y.id === e.id); if (x) { x.g = g; x.meal = meal; x.n = calcN(x.per, g); const dr = d.drinks.find(y => y.eid === x.id); if (dr) { dr.ml = Math.round(g); if (x.name.endsWith(" ml")) x.name = `${drinkName(dr.k)} ${fmt(dr.ml)} ml`; } } saveDay(cur, d); closeSheet(); renderMain(); }
     else { closeSheet(); addEntry(item, g, meal); }
   };
   const del = sh.querySelector("#a-del");
@@ -548,8 +547,9 @@ function openAmount(item, opts = {}) {
 }
 function deleteEntry(e) {
   const d = day(cur), i = d.items.findIndex(x => x.id === e.id); if (i < 0) return;
-  const [rm] = d.items.splice(i, 1); saveDay(cur, d); closeSheet(); renderMain();
-  toast(t("deleted"), () => { const dd = day(cur); dd.items.splice(i, 0, rm); saveDay(cur, dd); renderMain(); });
+  const [rm] = d.items.splice(i, 1), dj = d.drinks.findIndex(x => x.eid === rm.id), [rd] = dj >= 0 ? d.drinks.splice(dj, 1) : [];
+  saveDay(cur, d); closeSheet(); renderMain();
+  toast(t("deleted"), () => { const dd = day(cur); dd.items.splice(i, 0, rm); if (rd) dd.drinks.push(rd); saveDay(cur, dd); renderMain(); });
 }
 function openEntry(e) {
   if (e.per) return openAmount({ ref: e.ref, name: e.name, sub: e.sub, per: e.per, portions: portionsFor(e.ref) }, { entry: e });
@@ -712,6 +712,7 @@ function recentItems() {
   for (let i = 0; i < 30; i++) {
     const d = new Date(today); d.setDate(d.getDate() - i);
     for (const e of day(S.dayKey(d)).items) {
+      if (e.ref?.startsWith("dr:")) continue;
       const key = e.ref || "n:" + e.name, r = map.get(key);
       if (r) { r.count++; if (e.ts > r.e.ts) r.e = e; } else map.set(key, { e, count: 1 });
     }
@@ -800,14 +801,82 @@ function download(blob, name) {
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 
-/* ---------- water ---------- */
-// One tap is one glass. Tea, coffee and the rest count too.
+/* ---------- drinks ---------- */
+// Everything you drink counts, not just water. "h" is roughly how much of it counts towards hydration:
+// most drinks hydrate about like water, coffee a little less, beer clearly less.
+// Drinks with calories (per 100 ml) are also written into the food log, so nothing is counted twice or forgotten.
+const DRINKS = [
+  ["water", "💧", 1, null, 250], ["sparkling", "🫧", 1, null, 250], ["tea", "🍵", 1, null, 250], ["coffee", "☕", .9, null, 250],
+  ["latte", "☕", .9, { kcal: 40, p: 2.2, c: 3.6, f: 1.7, fib: 0, sug: 3.4, salt: .1 }, 250], ["milk", "🥛", 1, { kcal: 46, p: 3.4, c: 4.8, f: 1.5, fib: 0, sug: 4.8, salt: .1 }, 250],
+  ["juice", "🧃", .9, { kcal: 45, p: .6, c: 10, f: .1, fib: .2, sug: 9, salt: 0 }, 250], ["soda", "🥤", .9, { kcal: 42, p: 0, c: 10.6, f: 0, fib: 0, sug: 10.6, salt: 0 }, 330],
+  ["zero", "🥤", 1, null, 330], ["energy", "⚡", .85, { kcal: 45, p: 0, c: 11, f: 0, fib: 0, sug: 11, salt: .2 }, 250],
+  ["energy0", "⚡", .9, null, 250], ["beer", "🍺", .6, { kcal: 42, p: .5, c: 3.6, f: 0, fib: 0, sug: .2, salt: 0 }, 500]
+].map(([k, ic, h, per, ml]) => ({ k, ic, h, per, ml }));
+const DRINK = Object.fromEntries(DRINKS.map(x => [x.k, x]));
 const GLASS = 250;
-function waterHTML(d) {
-  if (!ST.water) return "";
-  const pc = clamp(d.water / ST.water * 100, 0, 100);
-  return `<div class="water"><span class="wi">${IC.drop}</span><div class="nb wb"><div class="l"><span>${t("water")}</span><span>${fmtL(d.water)} / ${fmtL(ST.water)} l</span></div><div class="bar"><i style="width:${pc}%"></i></div></div>
-    <button class="icon sm" data-w="-1" aria-label="${t("waterLess")}" ${d.water ? "" : "disabled"}>${IC.minus}</button><button class="icon sm wp" data-w="1" aria-label="${t("waterMore")}">${IC.plus}</button></div>`;
+// Drinks count with their hydration share; "water" is the old plain total from 1.7.0.
+const hydration = d => Math.round(d.water + d.drinks.reduce((a, x) => a + x.ml * DRINK[x.k].h, 0));
+// Daily goal: about 30 ml per kg, plus about half a litre per hour of training on training days.
+function waterGoal(k = cur) {
+  if (ST.waterMode === "off") return 0;
+  if (ST.waterMode === "custom") return ST.water;
+  return clamp(r50(ST.body.weight * 30) + (modeOf(k) === "train" ? r50(500 * ST.body.dur / 60) : 0), 1200, 5000);
+}
+function waterHTML(d, k) {
+  const goal = waterGoal(k); if (!goal) return "";
+  const h = hydration(d), pc = clamp(h / goal * 100, 0, 100);
+  return `<div class="water"><button class="wopen" id="wopen" aria-label="${t("drinksT")}"><span class="wi">${IC.drop}</span><span class="nb wb"><span class="l"><span>${t("water")} ${IC.right}</span><span>${fmtL(h)} / ${fmtL(goal)} l</span></span><span class="bar"><i style="width:${pc}%"></i></span></span></button>
+    <button class="icon sm wp" id="wplus" aria-label="${t("waterMore")}">${IC.plus}</button></div>`;
+}
+const drinkName = k => t("dr_" + k);
+// Adds a drink to the day shown (and its calories as a food entry), with Undo.
+function addDrink(k, ml) {
+  const D = DRINK[k], d = day(cur), x = { id: uid(), k, ml: Math.round(clamp(ml, 1, 5000)), ts: Date.now(), eid: null };
+  let kc = 0;
+  if (D.per && D.per.kcal * x.ml / 100 >= 5) {
+    const e = { id: uid(), ts: x.ts, meal: mealNow(), name: `${drinkName(k)} ${fmt(x.ml)} ml`, sub: t("drinkSub"), ref: "dr:" + k, g: x.ml, per: D.per, n: calcN(D.per, x.ml) };
+    d.items.push(e); x.eid = e.id; kc = e.n.kcal;
+  }
+  d.drinks.push(x); saveDay(cur, d); closeSheet(); renderMain();
+  const k0 = cur;
+  toast(t("drinkAdded", { ml: fmt(x.ml), name: drinkName(k).toLowerCase() }) + (kc ? ` · ${fmt(kc)} kcal` : ""), () => {
+    const dd = day(k0); dd.drinks = dd.drinks.filter(y => y.id !== x.id); dd.items = dd.items.filter(e => e.id !== x.eid); saveDay(k0, dd); renderMain();
+  });
+}
+function removeDrink(id) {
+  const d = day(cur), x = d.drinks.find(y => y.id === id); if (!x) return;
+  d.drinks = d.drinks.filter(y => y.id !== id); if (x.eid) d.items = d.items.filter(e => e.id !== x.eid); saveDay(cur, d);
+}
+let lastDrink = "water";
+function openDrinks() {
+  let k = lastDrink, ml = DRINK[k].ml, typed = false;
+  const sh = openSheet(t("drinksT"), `
+    <div class="dgrid">${DRINKS.map(x => `<button class="dk" data-dk="${x.k}" aria-pressed="${x.k === k}"><span>${x.ic}</span>${esc(drinkName(x.k))}</button>`).join("")}</div>
+    <div class="fld"><span>${t("howMuch")}</span><div class="pills">${[100, 250, 330, 500].map(v => `<button class="pill" data-ml="${v}">${v} ml</button>`).join("")}</div></div>
+    <div class="inp"><input id="d-ml" type="number" inputmode="numeric" min="1" max="5000" aria-label="ml"><em>ml</em></div>
+    <p class="small" id="d-note" style="margin:0"></p>
+    <div id="d-list"></div>`, `<button class="btn" id="d-ok">${t("add")}</button>`);
+  const inp = sh.querySelector("#d-ml");
+  const upd = () => {
+    inp.value = ml || ""; const D = DRINK[k];
+    sh.querySelectorAll("[data-dk]").forEach(b => b.setAttribute("aria-pressed", b.dataset.dk === k));
+    sh.querySelectorAll("[data-ml]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.ml === ml));
+    const kc = D.per ? D.per.kcal * ml / 100 : 0, notes = [];
+    if (D.h < 1 && ml) notes.push(t("drinkCounts", { n: fmt(ml * D.h) }));
+    if (kc >= 5) notes.push(t("drinkKcal", { n: fmt(kc) }));
+    sh.querySelector("#d-note").textContent = notes.join(" ");
+  };
+  const list = () => {
+    const d = day(cur), box = sh.querySelector("#d-list");
+    box.innerHTML = d.drinks.length || d.water ? `<div class="grp">${t("drankToday", { n: fmtL(hydration(d)) })}</div><div class="list">${d.water ? `<div class="drow"><span>💧</span><span class="nm"><span>${t("dr_water")}</span></span><b>${fmt(d.water)} ml</b><button class="icon sm" data-dold aria-label="${t("del")}">${IC.x}</button></div>` : ""}${d.drinks.slice().reverse().map(x => `<div class="drow"><span>${DRINK[x.k].ic}</span><span class="nm"><span>${esc(drinkName(x.k))}</span><small>${new Date(x.ts).toLocaleTimeString(getLang() === "cs" ? "cs-CZ" : "en-GB", { hour: "2-digit", minute: "2-digit" })}</small></span><b>${fmt(x.ml)} ml</b><button class="icon sm" data-dx="${x.id}" aria-label="${t("del")}">${IC.x}</button></div>`).join("")}</div>` : "";
+    box.querySelectorAll("[data-dx]").forEach(b => b.onclick = () => { removeDrink(b.dataset.dx); list(); renderMain(); });
+    const old = box.querySelector("[data-dold]"); if (old) old.onclick = () => { const d2 = day(cur); d2.water = 0; saveDay(cur, d2); list(); renderMain(); };
+  };
+  sh.querySelectorAll("[data-dk]").forEach(b => b.onclick = () => { k = lastDrink = b.dataset.dk; if (!typed) ml = DRINK[k].ml; upd(); });
+  sh.querySelectorAll("[data-ml]").forEach(b => b.onclick = () => { ml = +b.dataset.ml; typed = true; upd(); });
+  inp.oninput = () => { ml = Math.round(num(inp.value, 0, 5000, 0)); typed = true; sh.querySelectorAll("[data-ml]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.ml === ml)); const D = DRINK[k], kc = D.per ? D.per.kcal * ml / 100 : 0; sh.querySelector("#d-note").textContent = [D.h < 1 && ml ? t("drinkCounts", { n: fmt(ml * D.h) }) : "", kc >= 5 ? t("drinkKcal", { n: fmt(kc) }) : ""].filter(Boolean).join(" "); };
+  sh.querySelector("#d-ok").onclick = () => { if (!(ml > 0)) { inp.focus(); return; } addDrink(k, ml); };
+  upd(); list();
 }
 
 /* ---------- streak ---------- */
@@ -884,13 +953,13 @@ function openProgress() {
     const sk = streak(), best = Math.max(sk, bestStreak());
     // Week
     const end = addDays(todayKey(), -7 * wkOff), ks = Array.from({ length: 7 }, (_, i) => addDays(end, i - 6));
-    const rows = ks.map(k => { const s = sumDay(k), d = day(k); return { k, s, g: goalKcal(k), on: d.items.length > 0, w: d.water }; });
+    const rows = ks.map(k => { const s = sumDay(k), d = day(k); return { k, s, g: goalKcal(k), on: d.items.length > 0, w: hydration(d) }; });
     const on = rows.filter(r => r.on), avg = f => on.length ? on.reduce((a, r) => a + f(r), 0) / on.length : 0;
     const MAXR = 1.3, wd = k => S.parseDay(k).toLocaleDateString(lc, { weekday: "narrow" });
     const bars = rows.map(r => { const f = r.s.kcal / r.g; return `<div class="wc ${r.k === todayKey() ? "now" : ""}"><div class="wbar"><b class="gl" style="bottom:${(100 / MAXR).toFixed(1)}%"></b><i class="${f > 1.1 ? "hi" : ""}" style="height:${clamp(f / MAXR * 100, r.on ? 3 : 0, 100)}%"></i></div><span>${wd(r.k)}</span></div>`; }).join("");
     const stats = on.length ? [t("loggedN", { n: on.length }), t("avgK", { n: fmt(avg(r => r.s.kcal)), g: fmt(avg(r => r.g)) })]
       .concat(tracked(ST.track).includes("p") ? [t("avgP", { n: fmt(avg(r => r.s.p)) })] : [])
-      .concat(ST.water && rows.some(r => r.w) ? [t("avgW", { n: fmtL(r10(rows.filter(r => r.w).reduce((a, r) => a + r.w, 0) / rows.filter(r => r.w).length)) })] : []) : [t("weekNone")];
+      .concat(ST.waterMode !== "off" && rows.some(r => r.w) ? [t("avgW", { n: fmtL(r10(rows.filter(r => r.w).reduce((a, r) => a + r.w, 0) / rows.filter(r => r.w).length)) })] : []) : [t("weekNone")];
     const wkLabel = wkOff ? t("weekTo", { d: S.parseDay(end).toLocaleDateString(lc, { day: "numeric", month: "numeric" }) }) : t("week");
     // Weight
     const wl = trend(wList()), last = wl.at(-1), todayW = weights()[todayKey()];
@@ -1002,9 +1071,10 @@ function openRecipe(D) {
 function copyTo(list, msg, k = todayKey()) {
   if (!list.length) return;
   const d = day(k), ids = [];
-  for (const e of list) { const c = { ...structuredClone(e), id: uid(), ts: Date.now() }; d.items.push(c); ids.push(c.id); }
+  for (const e of list) { const c = { ...structuredClone(e), id: uid(), ts: Date.now() }; d.items.push(c); ids.push(c.id);
+    const dk = e.ref?.startsWith("dr:") && e.ref.slice(3); if (dk && DRINK[dk] && e.g) d.drinks.push({ id: uid(), k: dk, ml: Math.round(e.g), ts: c.ts, eid: c.id }); }
   saveDay(k, d); closeSheet(); cur = k; renderMain();
-  toast(msg, () => { const dd = day(k); dd.items = dd.items.filter(x => !ids.includes(x.id)); saveDay(k, dd); renderMain(); });
+  toast(msg, () => { const dd = day(k); dd.items = dd.items.filter(x => !ids.includes(x.id)); dd.drinks = dd.drinks.filter(x => !ids.includes(x.eid)); saveDay(k, dd); renderMain(); });
 }
 function openMealMenu(m) {
   const it = day(cur).items.filter(e => e.meal === m); if (!it.length) return;
@@ -1023,8 +1093,9 @@ function openMealMenu(m) {
     openRecipe({ name: it.length === 1 ? it[0].name : t("meal_" + m), portions: 1, parts });
   };
   sh.querySelector("#mm-del").onclick = () => {
-    const d = day(cur), before = d.items.slice(); d.items = d.items.filter(e => e.meal !== m); saveDay(cur, d); closeSheet(); renderMain();
-    const k = cur; toast(t("mealDeleted"), () => { const dd = day(k); dd.items = before; saveDay(k, dd); renderMain(); });
+    const d = day(cur), before = d.items.slice(), drBefore = d.drinks.slice(), gone = new Set(d.items.filter(e => e.meal === m).map(e => e.id));
+    d.items = d.items.filter(e => e.meal !== m); d.drinks = d.drinks.filter(x => !gone.has(x.eid)); saveDay(cur, d); closeSheet(); renderMain();
+    const k = cur; toast(t("mealDeleted"), () => { const dd = day(k); dd.items = before; dd.drinks = drBefore; saveDay(k, dd); renderMain(); });
   };
 }
 
@@ -1068,7 +1139,8 @@ function exportCSV() {
   for (const k of ks) {
     const d = day(k);
     for (const e of d.items) out.push([k, "food", t("meal_" + e.meal), e.name, n(e.g), n(e.n.kcal), n(e.n.p), n(e.n.c), n(e.n.f), n(e.n.fib), n(e.n.sug), n(e.n.salt), "", ""]);
-    if (d.water) out.push([k, "water", "", "", "", "", "", "", "", "", "", "", d.water, ""]);
+    if (d.water) out.push([k, "drink", "", t("dr_water"), "", "", "", "", "", "", "", "", d.water, ""]);
+    for (const x of d.drinks) out.push([k, "drink", "", drinkName(x.k), "", "", "", "", "", "", "", "", x.ml, ""]);
     if (w[k] != null) out.push([k, "weight", "", "", "", "", "", "", "", "", "", "", "", n(w[k])]);
   }
   download(new Blob(["\ufeff" + out.map(r => r.map(q).join(sep)).join("\r\n")], { type: "text/csv;charset=utf-8" }), `sousto-${todayKey()}.csv`);
@@ -1081,7 +1153,9 @@ function openSettings() {
   const sh = openSheet(t("settings"), `
     <div class="setgrp"><h3>${t("language")}</h3><div class="seg" role="group"><button data-l="en" aria-pressed="${getLang() === "en"}">English</button><button data-l="cs" aria-pressed="${getLang() === "cs"}">Čeština</button></div></div>
     <div class="setgrp"><h3>${t("tracking")}</h3><div class="pills">${["kcal", "protein", "macros", "all"].map(v => `<button class="pill" data-tr="${v}" aria-pressed="${ST.track === v}">${t("trk_" + v)}</button>`).join("")}</div></div>
-    <div class="setgrp"><h3>${t("water")}</h3><div class="pills">${WATER.map(v => `<button class="pill" data-wt="${v}" aria-pressed="${ST.water === v}">${v ? fmtL(v) + " l" : t("waterOff")}</button>`).join("")}</div><p class="small" style="margin:0">${t("waterS")}</p></div>
+    <div class="setgrp"><h3>${t("water")}</h3><div class="pills">${["auto", "custom", "off"].map(v => `<button class="pill" data-wm="${v}" aria-pressed="${ST.waterMode === v}">${v === "auto" ? `${t("wAuto")} · <span id="w-auto"></span>` : t("w_" + v)}</button>`).join("")}</div>
+      <label class="fld ${ST.waterMode === "custom" ? "" : "hide"}" id="w-cust"><span>${t("wGoal")}</span><div class="inp"><input id="w-goal" type="number" inputmode="decimal" step="0.1" min="0.5" max="6" value="${ST.water / 1000}"><em>l</em></div></label>
+      <p class="small" style="margin:0" id="w-note"></p></div>
     <div class="setgrp" id="eat"><h3>${t("eatStyle")}</h3><div class="pills">${DIETS.map(v => `<button class="pill" data-diet="${v}" aria-pressed="${ST.diet === v}">${t("diet_" + v)}</button>`).join("")}</div>${emphHTML(ST.emph)}</div>
     <div class="setgrp"><h3>${t("targets")}</h3><div id="tgs" style="display:grid;gap:12px"></div></div>
     <div class="setgrp" id="prof"><h3>${t("profile")}</h3>
@@ -1126,10 +1200,13 @@ function openSettings() {
   sh.querySelectorAll("[data-goal]").forEach(x => x.onclick = () => { readAll(); ST.goal = x.dataset.goal; sh.querySelectorAll("[data-goal]").forEach(y => y.setAttribute("aria-pressed", y === x)); live(); });
   sh.querySelectorAll("[data-diet]").forEach(x => x.onclick = () => { readAll(); ST.diet = x.dataset.diet; sh.querySelectorAll("[data-diet]").forEach(y => y.setAttribute("aria-pressed", y === x)); if (ST.auto) applyAuto(); drawTg(); });
   sh.querySelectorAll("[data-emph]").forEach(x => x.onclick = () => { readAll(); toggleEmph(ST.emph, x.dataset.emph); syncEmph(sh, ST.emph); if (ST.auto) applyAuto(); drawTg(); });
-  sh.querySelectorAll("[data-wt]").forEach(x => x.onclick = () => { ST.water = +x.dataset.wt; sh.querySelectorAll("[data-wt]").forEach(y => y.setAttribute("aria-pressed", y === x)); });
+  const wNote = () => { sh.querySelector("#w-auto").textContent = fmtL(r50(clamp(num(sh.querySelector('[data-bd="weight"]').value, 30, 300, ST.body.weight) * 30, 1200, 5000))) + " l"; sh.querySelector("#w-note").textContent = ST.waterMode === "auto" ? t("wAutoS") : ST.waterMode === "custom" ? t("wCustS") : ""; };
+  const readW = () => { const v = num(sh.querySelector("#w-goal").value, .5, 6, null); if (v != null) ST.water = r50(v * 1000); };
+  sh.querySelectorAll("[data-wm]").forEach(x => x.onclick = () => { readW(); ST.waterMode = x.dataset.wm; sh.querySelectorAll("[data-wm]").forEach(y => y.setAttribute("aria-pressed", y === x)); sh.querySelector("#w-cust").classList.toggle("hide", ST.waterMode !== "custom"); wNote(); if (ST.waterMode === "custom") sh.querySelector("#w-goal").focus(); });
+  sh.querySelector("#prof").addEventListener("input", wNote); wNote();
   sh.querySelectorAll("[data-sx]").forEach(x => x.onclick = () => { readAll(); ST.body.sex = x.dataset.sx; sh.querySelectorAll("[data-sx]").forEach(y => y.setAttribute("aria-pressed", y === x)); live(); });
   const w0 = ST.body.weight;
-  sh.querySelector("#s-ok").onclick = () => { readAll(); if (ST.body.weight !== w0) logWeight(ST.body.weight); saveST(); closeSheet(); renderMain(); };
+  sh.querySelector("#s-ok").onclick = () => { readAll(); readW(); if (ST.body.weight !== w0) logWeight(ST.body.weight); saveST(); closeSheet(); renderMain(); };
   const inst = sh.querySelector("#inst"); if (inst) inst.onclick = () => { installEvt.prompt(); installEvt = null; };
   if (sh.querySelector("#guide")) { mountGuide(sh); sheetCleanup = () => clearInterval(guideTimer); }
   sh.querySelector("#exp").onclick = () => download(backupBlob(), `sousto-${S.dayKey(new Date())}.json`);
