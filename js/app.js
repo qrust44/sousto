@@ -3,7 +3,7 @@ import { FOODS, norm, DIETS, fits, isFV, fvKind, IDEAS, ideaFits } from "./foods
 import * as S from "./store.js";
 import { startScan, lookupOFF, validEAN } from "./scan.js";
 
-const VERSION = "1.9.0";
+const VERSION = "1.9.1";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1250,7 +1250,7 @@ function remHTML() {
   if (!ST.rem.on) return `<p class="small" style="margin:0">${t("remIntro")}</p><button class="btn small" id="rem-on" style="justify-self:start">${t("remOn")}</button>`;
   const days = [1, 2, 3, 4, 5, 6, 0], lc = getLang() === "cs" ? "cs-CZ" : "en-GB";
   const dn = d => new Date(2024, 0, 7 + d).toLocaleDateString(lc, { weekday: "long" });
-  return `<div class="rems">${ST.rem.list.map((x, i) => `<div class="remrow"><button class="sw" data-ri="${i}" role="switch" aria-checked="${x.on}" aria-label="${esc(REM_LABEL(x))}"><i></i></button><span>${esc(REM_LABEL(x))}</span>
+  return `<div class="rems">${ST.rem.list.map((x, i) => `<div class="remrow"><button class="tgl" data-ri="${i}" role="switch" aria-checked="${x.on}" aria-label="${esc(REM_LABEL(x))}"><i></i></button><span>${esc(REM_LABEL(x))}</span>
     ${x.k === "kg" ? `<select data-rd="${i}" aria-label="${t("remDay")}">${days.map(d => `<option value="${d}" ${d === x.d ? "selected" : ""}>${esc(dn(d))}</option>`).join("")}</select>` : ""}<input type="time" data-rt="${i}" value="${x.t}" aria-label="${esc(REM_LABEL(x))}"></div>`).join("")}</div>
     <p class="small" style="margin:0">${t("remNote")}</p>
     <div class="row2 wrap"><button class="btn ghost small" id="rem-test">${t("remTest")}</button><button class="btn ghost small" id="rem-off">${t("remOffB")}</button></div>`;
