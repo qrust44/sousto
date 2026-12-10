@@ -226,13 +226,14 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 .brandbar{display:flex;justify-content:space-between;align-items:center;min-height:48px;margin-bottom:2px}
 #splash{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;transition:opacity .3s,transform .3s}
 #splash .sw{white-space:nowrap;font:800 clamp(48px,15vw,72px)/1 Unbounded,sans-serif;letter-spacing:-.04em;color:var(--ink)}
-#splash .lt{display:inline-block;animation:rise .46s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i)*62ms)}
+#splash .lt{display:inline-block;opacity:0;animation:rise .55s cubic-bezier(.2,.8,.2,1) both paused;animation-delay:calc(var(--i)*75ms)}
+#splash.go .lt,#splash.go .so{animation-play-state:running}#splash.go .lt{opacity:1}
 /* the ring is RING in app.js: .68em tall, centred on the letters */
-#splash .so{display:inline-block;width:0.810em;height:0.810em;vertical-align:-0.117em;margin-left:-.04em;color:var(--pisd);overflow:visible;animation:chomp .3s ease-out .82s both}
+#splash .so{display:inline-block;width:0.810em;height:0.810em;vertical-align:-0.117em;margin-left:-.04em;color:var(--pisd);overflow:visible;animation:chomp .36s ease-out 1.02s both paused}
 #splash.out{opacity:0;transform:scale(1.04)}
 @keyframes rise{from{transform:translateY(.6em);opacity:0}}
 @keyframes chomp{40%{transform:scale(.92)}}
-@media(prefers-reduced-motion:reduce){#splash .lt,#splash .so{animation:none}}
+@media(prefers-reduced-motion:reduce){#splash .lt,#splash .so{animation:none;opacity:1}}
 /* a computer gets the page about Sousto, not the intro */
 @media(hover:hover) and (pointer:fine){#splash{display:none}}
 

@@ -3,7 +3,7 @@ import { FOODS, norm, DIETS, fits, isFV, fvKind, IDEAS, ideaFits } from "./foods
 import * as S from "./store.js";
 import { startScan, lookupOFF, validEAN } from "./scan.js";
 
-const VERSION = "1.6.3";
+const VERSION = "1.6.4";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -859,7 +859,10 @@ async function importFromOldAddress() {
   if (sp) {
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (calm) sp.querySelectorAll("animate").forEach(a => { const c = a.parentElement; c.setAttribute(a.getAttribute("attributeName"), a.getAttribute("to")); a.remove(); });
-    setTimeout(() => { sp.classList.add("out"); setTimeout(() => sp.remove(), 320); }, Math.max(0, (calm ? 500 : 1300) - performance.now()));
+    // The last bite lands at 1.43 s after the intro really started; the bitten logo then stays a moment.
+    const end = () => { sp.classList.add("out"); setTimeout(() => sp.remove(), 320); };
+    if (calm) setTimeout(end, Math.max(0, 500 - performance.now()));
+    else { const wait = () => window.__spT0 == null ? setTimeout(wait, 50) : setTimeout(end, Math.max(0, window.__spT0 + 2350 - performance.now())); wait(); }
   }
   // A new day starts at midnight even if the app stays open.
   let lastToday = S.dayKey(new Date());
