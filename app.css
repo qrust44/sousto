@@ -314,3 +314,73 @@ body.deskmode .sheet.on{transform:translate(-50%,-50%);opacity:1}
 .nm{flex:1 1 auto;grid-template-columns:minmax(0,1fr)}.ent b,.li .k{flex:none}
 .nm>span:first-child,.sh-h h2{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
 .nm small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* extras: water, progress, recipes, shopping list */
+.bbr{display:flex;gap:8px}
+.icon{position:relative}
+.icon .badge{position:absolute;top:8px;right:8px;width:9px;height:9px;border-radius:50%;background:var(--ras);border:2px solid var(--soft)}
+.icon .cnt{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--ras);color:#fff;font:700 11px/20px Figtree,sans-serif;font-style:normal;text-align:center}
+.icon.sm{width:38px;height:38px;border-radius:12px}
+.icon.sm svg{width:19px;height:19px}
+.icon[disabled]{opacity:.4}
+.water{display:flex;align-items:center;gap:10px;margin:-4px 0 18px}
+.water .wi{width:22px;color:#4a9fd8;flex:none;display:grid}
+.water .wi svg{width:22px;height:22px;fill:color-mix(in srgb,#4a9fd8 22%,transparent);stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+.water .wb{flex:1}
+.water .wb .bar i{background:#4a9fd8}
+.water .wp{background:color-mix(in srgb,#4a9fd8 18%,var(--soft));color:var(--ink)}
+.meal h3{align-items:center;gap:8px}
+.meal h3 span{margin-left:auto}
+.meal h3 .icon.sm{background:none;width:34px;height:34px;margin:-6px -6px -6px 0;color:var(--mut)}
+.cpday{margin:4px auto 0}
+.row2.wrap{flex-wrap:wrap}
+.ic-b{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.ic-b .btn{margin:0}.ic .ic-b .btn.ghost{color:var(--ink)}
+.pg{display:grid;gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:14px 16px;display:grid;gap:10px}
+.card h3{font:700 15px Unbounded,sans-serif}
+.card p svg{width:18px;height:18px;vertical-align:-3px;fill:none;stroke:var(--pisd);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.ch{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.ch .nav{display:flex;gap:6px}
+.streak{grid-template-columns:auto 1fr;align-items:center;gap:12px;background:color-mix(in srgb,var(--pis) 22%,var(--card));border-color:color-mix(in srgb,var(--pisd) 40%,var(--line))}
+.streak .sk{width:42px;height:42px;border-radius:14px;background:var(--pick);display:grid;place-items:center}
+.streak .sk svg{width:26px;height:26px;color:var(--pis)}
+.streak b{display:block;font:700 15px Unbounded,sans-serif;letter-spacing:-.02em}
+.streak small{color:var(--mut);font-size:13px}
+.wk{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));height:130px}
+.wc{display:grid;grid-template-rows:1fr 20px;justify-items:stretch;text-align:center;font-size:12px;color:var(--mut)}
+.wc.now span{color:var(--ink);font-weight:700}
+.wbar{position:relative}
+.wbar i{position:absolute;bottom:0;left:22%;right:22%;border-radius:8px 8px 3px 3px;background:var(--pisd)}
+.wbar i.hi{background:color-mix(in srgb,var(--ras) 70%,var(--card))}
+.wbar .gl{position:absolute;left:0;right:0;border-top:2px dashed var(--line);z-index:1}
+.wtr{font-variant-numeric:tabular-nums;white-space:nowrap}
+.wch{width:100%;height:auto;display:block}
+.wch circle{fill:var(--mut);opacity:.45}
+.wch polyline{fill:none;stroke:var(--pisd);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+details summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
+.wrow{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:4px 0;font-size:14px}
+.wrow span{flex:1}.wrow b{font-variant-numeric:tabular-nums}
+.wrow .icon.sm{background:none;color:var(--mut)}
+.menu{display:grid;gap:8px}
+.mi{display:flex;align-items:center;gap:14px;width:100%;text-align:start;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 14px;min-height:60px}
+.mi svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mi span{display:grid}.mi small{color:var(--mut);font-size:13px}
+.mi.danger{color:var(--ras)}
+.ingr{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:8px 0}
+.ingr .nm{display:grid;flex:1}.ingr .nm small{color:var(--mut);font-size:13px}
+.ingr .inp{width:96px;flex:none}
+.ingr .icon.sm{background:none;color:var(--mut)}
+.stepper{display:flex;align-items:center;gap:16px}
+.stepper b{font:800 24px Unbounded,sans-serif;min-width:2ch;text-align:center;font-variant-numeric:tabular-nums}
+.si{display:flex;align-items:center;gap:12px;width:100%;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 2px;text-align:start;min-height:52px}
+.si .cb{width:26px;height:26px;border-radius:8px;border:2px solid var(--line);display:grid;place-items:center;flex:none}
+.si .cb svg{width:18px;height:18px;fill:none;stroke:var(--pick);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.si.done .cb{background:var(--pis);border-color:var(--pisd)}
+.si.done .nm{color:var(--mut);text-decoration:line-through}
+.pill svg{width:16px;height:16px;vertical-align:-3px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+/* .small also means "muted text"; small buttons keep their own colours */
+.btn.small{color:var(--pis)}.btn.ghost.small{color:var(--ink)}.btn.ras.small{color:#fff}
+@media(prefers-color-scheme:dark){.btn.small{color:var(--pick)}.btn.ghost.small{color:var(--ink)}}
+.wcw{position:relative}
+.wcw .wax{position:absolute;right:0;transform:translateY(-50%);font-size:12px;color:var(--mut);pointer-events:none;font-variant-numeric:tabular-nums}
