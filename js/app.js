@@ -3,7 +3,7 @@ import { FOODS, norm, DIETS, fits, isFV, fvKind, IDEAS, ideaFits } from "./foods
 import * as S from "./store.js";
 import { startScan, lookupOFF, validEAN } from "./scan.js";
 
-const VERSION = "1.7.1";
+const VERSION = "1.8.0";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -63,7 +63,9 @@ const bites = (deg, R = 96, r = 13) => [-13, 0, 13].map(o => { const a = (deg + 
 const NUTS = [["p", "protein"], ["c", "carbs"], ["f", "fat"], ["fib", "fiber"], ["sug", "sugar"], ["salt", "salt"]];
 // What's shown for a tracking choice. Carnivore leaves out fibre: there's nothing to get it from.
 const tracked = (tr, diet = ST.diet) => ({ kcal: [], protein: ["p"], macros: ["p", "c", "f"], all: ["p", "c", "f", "fib", "sug", "salt"] }[tr] || ["p"]).filter(k => !(diet === "carni" && k === "fib"));
-const DEF = { lang: null, track: "protein", goal: "keep", diet: "omni", emph: [], auto: true, body: { sex: "m", age: 30, height: 175, weight: 75, act: 2, wk: 1, type: "gym", dur: 60 }, kcal: { rest: 2200, train: 2550 }, tg: { p: 120, c: 260, f: 75, fib: 30, sug: 55, salt: 5 }, onboarded: false, waterMode: "auto", water: 2000, adj: 0, snooze: null };
+const DEF = { lang: null, track: "protein", goal: "keep", diet: "omni", emph: [], auto: true, body: { sex: "m", age: 30, height: 175, weight: 75, act: 2, wk: 1, type: "gym", dur: 60 }, kcal: { rest: 2200, train: 2550 }, tg: { p: 120, c: 260, f: 75, fib: 30, sug: 55, salt: 5 }, onboarded: false, waterMode: "auto", water: 2000, adj: 0, snooze: null, rem: { on: false, list: [] } };
+// Reminders: meals, three for drinks, weighing on one day of the week.
+const REM_DEF = [{ k: "b", on: false, t: "08:00" }, { k: "l", on: true, t: "12:30" }, { k: "d", on: true, t: "18:30" }, { k: "w", on: true, t: "10:00" }, { k: "w", on: true, t: "15:00" }, { k: "w", on: false, t: "19:00" }, { k: "kg", on: false, t: "07:30", d: 1 }];
 const EMPH = ["fv", "fruit", "veg", "prot", "fib", "sug", "salt"];
 // A number from anywhere (a field, a backup, an old version), kept within sane bounds; d if it isn't one.
 const num = (v, a, b, d) => { v = typeof v === "string" ? parseFloat(v.replace(",", ".")) : +v; return Number.isFinite(v) ? clamp(v, a, b) : d; };
@@ -81,6 +83,8 @@ function cleanST(raw) {
       weight: num(b.weight, 30, 300, D.body.weight), act: Math.round(num(b.act, 1, 4, D.body.act)), wk: Math.round(num(b.wk, 0, 3, D.body.wk)),
       type: oneOf(b.type, ["gym", "cardio", "mixed", "sport"], D.body.type), dur: oneOf(+b.dur, [30, 45, 60, 90], D.body.dur) },
     kcal: { rest, train: Math.round(num(k.train, rest, 15000, Math.max(rest, D.kcal.train))) }, tg: {},
+    rem: { on: isObj(s.rem) && s.rem.on === true, list: REM_DEF.map((x, i) => { const r = isObj(s.rem) && Array.isArray(s.rem.list) && isObj(s.rem.list[i]) && s.rem.list[i].k === x.k ? s.rem.list[i] : {};
+      return { k: x.k, on: typeof r.on === "boolean" ? r.on : x.on, t: typeof r.t === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(r.t) ? r.t : x.t, ...(x.k === "kg" ? { d: Number.isInteger(r.d) && r.d >= 0 && r.d <= 6 ? r.d : x.d } : {}) }; }) },
     waterMode: oneOf(s.waterMode, ["auto", "custom", "off"], s.water === 0 ? "off" : "auto"), water: r50(num(s.water, 500, 6000, D.water)) || D.water, adj: r10(num(s.adj, -800, 800, 0)), snooze: typeof s.snooze === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.snooze) ? s.snooze : null
   };
   for (const n of Object.keys(D.tg)) out.tg[n] = num(tg[n], 0, 2000, D.tg[n]);
@@ -482,6 +486,7 @@ function renderMain() {
   $("#mode").onclick = () => { const dd = day(cur); dd.mode = modeOf(cur) === "train" ? "rest" : "train"; saveDay(cur, dd); renderMain(); };
   $("#set").onclick = openSettings;
   $("#prog").onclick = openProgress;
+  try { pushSummary(); } catch (_) {}
   const wo = $("#wopen"); if (wo) { wo.onclick = () => openDrinks(); $("#wplus").onclick = () => addDrink("water", GLASS); }
   app.querySelectorAll("[data-mm]").forEach(b => b.onclick = () => openMealMenu(b.dataset.mm));
   const cpd = $("#cpday"); if (cpd) cpd.onclick = () => copyTo(day(cur).items, t("copied2"));
@@ -1146,6 +1151,85 @@ function exportCSV() {
   download(new Blob(["\ufeff" + out.map(r => r.map(q).join(sep)).join("\r\n")], { type: "text/csv;charset=utf-8" }), `sousto-${todayKey()}.csv`);
 }
 
+/* ---------- reminders (push) ---------- */
+// A tiny server (push/worker.js, on Cloudflare) knows only where to send a push and at what times.
+// The push says only which reminder it is; sw.js writes the text from the summary below, on the phone.
+const PUSH_URL = "https://sousto-push.hrot.workers.dev";
+const VAPID = "BJRTUodasPrm-HMsTvBh8cD5dMdTaGjNJXOS6MCgWdgytATGf6R2LFEiJ5BfbM2p_iqcEFnBAM_nDWZofVN3uDM";
+const pushOK = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const pushWhy = () => isIOS && !standalone() ? "remIOS" : !pushOK() ? "remNo" : "";
+const u8 = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+// What the service worker needs to word a reminder, kept fresh whenever the main screen draws.
+function pushSummary() {
+  if (!ST.rem.on) return;
+  const k = todayKey(), d = day(k), s = sumDay(k);
+  S.set("push", { day: k, lang: getLang(), left: Math.round(goalKcal(k) - s.kcal), goal: goalKcal(k), meals: [...new Set(d.items.map(e => e.meal))], h: hydration(d), hGoal: waterGoal(k) });
+}
+async function remSync(fresh) {
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: u8(VAPID) });
+  const r = await fetch(PUSH_URL + "/sub", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+    sub: sub.toJSON(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone, lang: getLang(),
+    rem: ST.rem.list.filter(x => x.on).map(x => ({ k: x.k, t: x.t, d: x.k === "kg" ? x.d : undefined })) }) });
+  if (!r.ok) throw new Error("sync " + r.status);
+  try { localStorage.setItem("sousto-rem", todayKey()); } catch (_) {}
+  pushSummary();
+  return sub;
+}
+async function remOff() {
+  try { const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+    if (sub) { await fetch(PUSH_URL + "/unsub", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sub: sub.toJSON() }) }).catch(() => {}); await sub.unsubscribe(); } } catch (_) {}
+}
+// Once a day, quietly: the phone may have renewed or dropped the subscription.
+function remDaily() {
+  if (!ST.rem.on || !pushOK()) return;
+  if (Notification.permission === "denied") { ST.rem.on = false; saveST(); return; }
+  let last = ""; try { last = localStorage.getItem("sousto-rem") || ""; } catch (_) {}
+  if (last !== todayKey() && Notification.permission === "granted") remSync().catch(() => {});
+}
+let remT = 0;
+const remLater = () => { clearTimeout(remT); remT = setTimeout(() => remSync().catch(() => toast(t("remFail"))), 700); };
+const REM_LABEL = x => t("rem_" + x.k);
+function remHTML() {
+  const why = pushWhy();
+  if (why) return `<p class="small" style="margin:0">${t("remIntro")}</p><div class="msg">${t(why)}</div>`;
+  if (!ST.rem.on) return `<p class="small" style="margin:0">${t("remIntro")}</p><button class="btn small" id="rem-on" style="justify-self:start">${t("remOn")}</button>`;
+  const days = [1, 2, 3, 4, 5, 6, 0], lc = getLang() === "cs" ? "cs-CZ" : "en-GB";
+  const dn = d => new Date(2024, 0, 7 + d).toLocaleDateString(lc, { weekday: "long" });
+  return `<div class="rems">${ST.rem.list.map((x, i) => `<div class="remrow"><button class="sw" data-ri="${i}" role="switch" aria-checked="${x.on}" aria-label="${esc(REM_LABEL(x))}"><i></i></button><span>${esc(REM_LABEL(x))}</span>
+    ${x.k === "kg" ? `<select data-rd="${i}" aria-label="${t("remDay")}">${days.map(d => `<option value="${d}" ${d === x.d ? "selected" : ""}>${esc(dn(d))}</option>`).join("")}</select>` : ""}<input type="time" data-rt="${i}" value="${x.t}" aria-label="${esc(REM_LABEL(x))}"></div>`).join("")}</div>
+    <p class="small" style="margin:0">${t("remNote")}</p>
+    <div class="row2 wrap"><button class="btn ghost small" id="rem-test">${t("remTest")}</button><button class="btn ghost small" id="rem-off">${t("remOffB")}</button></div>`;
+}
+function bindRem(sh) {
+  const box = sh.querySelector("#remg"); if (!box) return;
+  const draw = () => { box.querySelector(".remb").innerHTML = remHTML(); bindRem(sh); };
+  const on = box.querySelector("#rem-on");
+  if (on) on.onclick = async () => {
+    on.disabled = true;
+    try {
+      const p = await Notification.requestPermission();
+      if (p !== "granted") { on.disabled = false; return toast(t("remDenied")); }
+      ST.rem.on = true; await remSync(); saveST(); draw(); toast(t("remOnDone"));
+    } catch (_) { ST.rem.on = false; on.disabled = false; toast(t("remFail")); }
+  };
+  box.querySelectorAll("[data-ri]").forEach(b => b.onclick = () => { const x = ST.rem.list[+b.dataset.ri]; x.on = !x.on; b.setAttribute("aria-checked", x.on); saveST(); remLater(); });
+  box.querySelectorAll("[data-rt]").forEach(inp => inp.onchange = () => { if (/^([01]\d|2[0-3]):[0-5]\d$/.test(inp.value)) { ST.rem.list[+inp.dataset.rt].t = inp.value; saveST(); remLater(); } });
+  box.querySelectorAll("[data-rd]").forEach(s => s.onchange = () => { ST.rem.list[+s.dataset.rd].d = +s.value; saveST(); remLater(); });
+  const tb = box.querySelector("#rem-test");
+  if (tb) tb.onclick = async () => {
+    tb.disabled = true;
+    try { const sub = await remSync(); const r = await fetch(PUSH_URL + "/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sub: sub.toJSON() }) }); if (!r.ok) throw 0; toast(t("remTestSent")); }
+    catch (_) { toast(t("remFail")); }
+    setTimeout(() => { tb.disabled = false; }, 4000);
+  };
+  const off = box.querySelector("#rem-off");
+  if (off) off.onclick = async () => { ST.rem.on = false; saveST(); draw(); await remOff(); toast(t("remOffDone")); };
+}
+// Taps on a reminder open the right place: #go=drinks or #go=weight, or a message from sw.js when the app is already open.
+function goTo(where) { if (!ST.onboarded) return; if (where === "drinks") openDrinks(); else if (where === "weight") openProgress(); }
+
 /* settings */
 function openSettings() {
   const b = ST.body;
@@ -1156,6 +1240,7 @@ function openSettings() {
     <div class="setgrp"><h3>${t("water")}</h3><div class="pills">${["auto", "custom", "off"].map(v => `<button class="pill" data-wm="${v}" aria-pressed="${ST.waterMode === v}">${v === "auto" ? `${t("wAuto")} · <span id="w-auto"></span>` : t("w_" + v)}</button>`).join("")}</div>
       <label class="fld ${ST.waterMode === "custom" ? "" : "hide"}" id="w-cust"><span>${t("wGoal")}</span><div class="inp"><input id="w-goal" type="number" inputmode="decimal" step="0.1" min="0.5" max="6" value="${ST.water / 1000}"><em>l</em></div></label>
       <p class="small" style="margin:0" id="w-note"></p></div>
+    <div class="setgrp" id="remg"><h3>${t("remT")}</h3><div class="remb" style="display:grid;gap:10px">${remHTML()}</div></div>
     <div class="setgrp" id="eat"><h3>${t("eatStyle")}</h3><div class="pills">${DIETS.map(v => `<button class="pill" data-diet="${v}" aria-pressed="${ST.diet === v}">${t("diet_" + v)}</button>`).join("")}</div>${emphHTML(ST.emph)}</div>
     <div class="setgrp"><h3>${t("targets")}</h3><div id="tgs" style="display:grid;gap:12px"></div></div>
     <div class="setgrp" id="prof"><h3>${t("profile")}</h3>
@@ -1195,13 +1280,14 @@ function openSettings() {
   const live = () => { if (ST.auto) { readProfile(); applyAuto(); drawTg(); } };
   sh.querySelector("#prof").addEventListener("input", live);
   sh.querySelector("#prof").addEventListener("change", live);
-  sh.querySelectorAll("[data-l]").forEach(x => x.onclick = () => { readAll(); setLang(x.dataset.l); ST.lang = x.dataset.l; saveST(); closeSheet(true); renderMain(); openSettings(); });
+  sh.querySelectorAll("[data-l]").forEach(x => x.onclick = () => { readAll(); setLang(x.dataset.l); ST.lang = x.dataset.l; saveST(); if (ST.rem.on) remLater(); closeSheet(true); renderMain(); openSettings(); });
   sh.querySelectorAll("[data-tr]").forEach(x => x.onclick = () => { readAll(); ST.track = x.dataset.tr; sh.querySelectorAll("[data-tr]").forEach(y => y.setAttribute("aria-pressed", y === x)); drawTg(); });
   sh.querySelectorAll("[data-goal]").forEach(x => x.onclick = () => { readAll(); ST.goal = x.dataset.goal; sh.querySelectorAll("[data-goal]").forEach(y => y.setAttribute("aria-pressed", y === x)); live(); });
   sh.querySelectorAll("[data-diet]").forEach(x => x.onclick = () => { readAll(); ST.diet = x.dataset.diet; sh.querySelectorAll("[data-diet]").forEach(y => y.setAttribute("aria-pressed", y === x)); if (ST.auto) applyAuto(); drawTg(); });
   sh.querySelectorAll("[data-emph]").forEach(x => x.onclick = () => { readAll(); toggleEmph(ST.emph, x.dataset.emph); syncEmph(sh, ST.emph); if (ST.auto) applyAuto(); drawTg(); });
   const wNote = () => { sh.querySelector("#w-auto").textContent = fmtL(r50(clamp(num(sh.querySelector('[data-bd="weight"]').value, 30, 300, ST.body.weight) * 30, 1200, 5000))) + " l"; sh.querySelector("#w-note").textContent = ST.waterMode === "auto" ? t("wAutoS") : ST.waterMode === "custom" ? t("wCustS") : ""; };
   const readW = () => { const v = num(sh.querySelector("#w-goal").value, .5, 6, null); if (v != null) ST.water = r50(v * 1000); };
+  bindRem(sh);
   sh.querySelectorAll("[data-wm]").forEach(x => x.onclick = () => { readW(); ST.waterMode = x.dataset.wm; sh.querySelectorAll("[data-wm]").forEach(y => y.setAttribute("aria-pressed", y === x)); sh.querySelector("#w-cust").classList.toggle("hide", ST.waterMode !== "custom"); wNote(); if (ST.waterMode === "custom") sh.querySelector("#w-goal").focus(); });
   sh.querySelector("#prof").addEventListener("input", wNote); wNote();
   sh.querySelectorAll("[data-sx]").forEach(x => x.onclick = () => { readAll(); ST.body.sex = x.dataset.sx; sh.querySelectorAll("[data-sx]").forEach(y => y.setAttribute("aria-pressed", y === x)); live(); });
@@ -1271,5 +1357,10 @@ async function importFromOldAddress() {
   // A new day starts at midnight even if the app stays open.
   let lastToday = S.dayKey(new Date());
   setInterval(() => { const k = S.dayKey(new Date()); if (k !== lastToday) { if (cur === lastToday) { cur = k; if (ST.onboarded && !sheetEl) renderMain(); } lastToday = k; } }, 60000);
-  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+    navigator.serviceWorker.register("sw.js").then(remDaily).catch(() => {});
+    navigator.serviceWorker.addEventListener("message", e => { if (e.data?.go) { closeSheet(true); goTo(e.data.go); } });
+  }
+  const go = location.hash.match(/^#go=(drinks|weight)$/);
+  if (go) { history.replaceState(null, "", location.pathname + location.search); setTimeout(() => goTo(go[1]), 400); }
 })();

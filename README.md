@@ -2,7 +2,7 @@
 
 **Sousto** je webová aplikace (PWA) na počítání kalorií. Je primárně pro anglický trh, čeština je plnohodnotná. Jazyk se vybere podle telefonu a jde přepnout na první obrazovce nebo v Nastavení. Adresa: https://sousto.hrot.org/ (GitHub Pages z tohohle repozitáře, záznam CNAME `sousto` → `qrust44.github.io` u Porkbunu). Do 9. 12. 2026 byla na hrot.org/sousto/: tam teď zůstalo jen přesměrování, které záznamy z telefonu přenese sem (viz „Stěhování“ níž).
 
-Bez účtu a bez serveru: všechno zůstává v prohlížeči v telefonu (IndexedDB). Ven jde jen číslo čárového kódu do Open Food Facts.
+Bez účtu: všechno zůstává v prohlížeči v telefonu (IndexedDB). Ven jde jen číslo čárového kódu do Open Food Facts a, když si je člověk zapne, připomínky (viz níže).
 
 ## Co umí (fáze 1)
 - **Úvodní průvodce:** jazyk, co sledovat (jen kalorie / + bílkoviny / makra / všechno), cíl (zhubnout / udržet / nabrat), tělo (pohlaví, věk, výška, váha), běžný den bez cvičení (4 úrovně) a cvičení (kolikrát týdně, jaký trénink, jak dlouho). Z toho se cíle spočítají samy: klidový den = Mifflin–St Jeor × běžný pohyb ± cíl (hubnutí −20 %, nejvýš −500 kcal; nabírání +300), tréninkový den = klidový + trénink (čistý MET × váha × délka). Bílkoviny 1,3–1,8 g/kg (při BMI nad 27 z váhy pro BMI 25). Uživatel vidí výsledek a krátké vysvětlení; ruční úprava je schovaná pod odkazem. V Nastavení se čísla přepočítají, když se změní údaje.
@@ -21,6 +21,8 @@ Bez účtu a bez serveru: všechno zůstává v prohlížeči v telefonu (Indexe
 - **Produkt chybí v Open Food Facts:** formulář na opsání etikety (na 100 g), uloží se natrvalo.
 - Úprava a mazání záznamů s posuvníkem gramáže, „Vrátit“ po přidání i smazání, hvězdička = oblíbené.
 - **Offline:** service worker drží všechny soubory, naskenované produkty jsou uložené v aplikaci.
+- **Připomínky** (Nastavení → Připomínky, vypnuté, dokud je člověk nezapne): snídaně, oběd, večeře, pití (3×) a vážení (jednou týdně), každá s vlastním časem a vypínačem, tlačítko „Poslat zkoušku“. Na iPhonu jen z ikony na ploše (iOS 16.4+), na Androidu v Chromu všude. Text oznámení skládá až telefon ze svých dat („Zbývá 640 kcal“, „Zatím 1,2 l z 2,5 l“), takže server nezná nic o jídle. Ťuknutí na pití nebo vážení otevře rovnou správné okno.
+- **Server připomínek** (`push/worker.js`, Cloudflare Worker `sousto-push` + D1, cron každou minutu): ukládá jen adresu odběru od Applu/Googlu, časové pásmo, jazyk a zapnuté časy. Posílá prázdný budíček (šifrovaný podle RFC 8291, podepsaný VAPID), mrtvé odběry maže. Soukromý klíč VAPID je jen jako tajemství Workeru (`VAPID_PRIVATE`, `VAPID_PUBLIC`), v repozitáři není. Nasazení: tabulky `subs` a `slots` (`push/schema.sql`), vazba `DB`, cron `* * * * *`.
 - **Data:** stažení zálohy (JSON), obnovení ze zálohy, přenos do jiného telefonu (záloha přes sdílení: AirDrop, zpráva…; kde sdílení souborů nejde, stáhne se), tabulka CSV (jídla, pití, váha; česky se středníkem a desetinnou čárkou, ochrana proti vzorcům), smazání všeho. Záloha a obnova berou i `weights`, `recipes` a `shop`.
 
 ## Autoři a podpora
@@ -37,7 +39,7 @@ Na stránce pro počítač v patičce a v aplikaci dole v Nastavení: „Made by
 Barvy: pistácie `#B5D06A`, okurka `#22351C`, malina `#E23D64` (bílkoviny, hlavní akce), žloutek `#FFC83D` (tréninkový den), smetana `#FBFAF3`, noc `#121A10`. Písma Unbounded (čísla, nadpisy) a Figtree (text). Logo: kruh s výrazným ukousnutím vpravo nahoře (tři oblouky, r = 13,5 na vzdálenosti 42 od středu), slovní značka malými písmeny „sousto“. Tón: kamarád, ne trenér, bez výčitek.
 
 ## Dál
-2. AI z textu a hlasu (malý backend s limitem na uživatele), 3. AI z fotky jídla a etiket, 4. připomínky (v PWA na iPhonu bez serveru spolehlivě nejdou), volitelný účet a synchronizace.
+2. AI z textu a hlasu (malý backend s limitem na uživatele), 3. AI z fotky jídla a etiket, 4. odznak na ikoně a zkratky na Androidu, volitelný účet a synchronizace.
 
 ## Stěhování z hrot.org/sousto
 Na staré adrese (repozitář qrust44.github.io, složka `sousto/`) je jen `index.html`, který si v telefonu přečte dosavadní záznamy (IndexedDB `sousto` / `kv`, případně localStorage `sousto`), zabalí je (gzip, base64url) a pošle sem v odkazu za `#import=`. Část za `#` se na server neposílá. Nová adresa je převezme jen tehdy, když tu ještě žádné záznamy nejsou. Starý service worker (`sousto/sw.js`) při aktualizaci smaže svou offline kopii, odregistruje se a stránku znovu načte, takže se přesměrování spustí i u lidí, kteří měli Sousto uložené offline.
