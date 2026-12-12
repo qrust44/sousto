@@ -1,9 +1,9 @@
 import { STR, t, setLang, getLang, fmt, fmt1, detectLang } from "./i18n.js";
 import { FOODS, norm, DIETS, fits, isFV, fvKind, IDEAS, ideaFits } from "./foods.js";
 import * as S from "./store.js";
-import { startScan, lookupOFF, validEAN } from "./scan.js";
+import { startScan, lookupOFF, searchOFF, validEAN } from "./scan.js";
 
-const VERSION = "1.9.2";
+const VERSION = "1.10.0";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -171,6 +171,11 @@ const toggleFav = item => {
   S.set("favs", f);
 };
 const foodItem = f => ({ ref: f.id, name: getLang() === "cs" ? f.cs : f.en, sub: "", per: f.per, portions: f.portions.map(p => ({ g: p.g, label: getLang() === "cs" ? p.cs : p.en })) });
+// Search words without Czech endings (and an English plural s), so "jogurty" finds "jogurt".
+const searchWords = text => norm(text).split(/[\s,]+/).filter(Boolean).map(w => {
+  const st = w.replace(/(oveho|ovemu|ovych|ovymi|ovou|ovy|ova|ove|eho|emu|ych|ymi|ich|imi|ou|y|a|e|i|o|u|s)$/, "");
+  return st.length >= 4 ? st : w;
+});
 const prodItem = p => ({ ref: "p:" + p.code, name: p.name, sub: p.brand || "", per: p.per, portions: p.serving ? [{ g: p.serving, label: t("serving") }] : [] });
 
 /* ---------- toast ---------- */
@@ -673,23 +678,52 @@ function openSearch(opts = {}) {
   const q = sh.querySelector("#q"), res = sh.querySelector("#res");
   const row = (it, i) => `<button class="li" data-i="${i}"><span class="nm"><span>${esc(it.name)}</span><small>${esc([it.sub, it.ref?.startsWith("r:") ? t("recipePortion", { n: fmt(it.per.kcal * it.g / 100) }) : fmt(it.per.kcal) + " kcal / 100 g"].filter(Boolean).join(" · "))}</small></span><span class="plus">+</span></button>`;
   let items = [];
+  // Products from shops come from Open Food Facts while you type (3+ letters, after a short pause).
+  const shops = { key: "", list: [], state: "" };
+  let shopT = 0, shopAbort = null;
+  const askShops = s => {
+    clearTimeout(shopT); shopAbort?.abort();
+    if (s.length < 3) { Object.assign(shops, { key: "", list: [], state: "" }); return; }
+    if (shops.key === s) return;
+    Object.assign(shops, { key: s, list: [], state: "wait" });
+    shopT = setTimeout(async () => {
+      const ctl = shopAbort = new AbortController();
+      try { const list = await searchOFF(q.value.trim(), { lang: getLang(), units: ST.units, signal: ctl.signal }); if (shops.key === s) Object.assign(shops, { list, state: "ok" }); }
+      catch (e) { if (ctl.signal.aborted) return; if (shops.key === s) shops.state = "err"; }
+      if (sheetEl && shops.key === s) draw();
+    }, 450);
+  };
   const draw = () => {
-    const s = norm(q.value.trim());
+    const raw = q.value.trim(), s = norm(raw), words = searchWords(raw);
     const fv = (pick ? favs().filter(f => !f.ref.startsWith("r:")) : favsLive()).map(f => ({ ...f, grp: "favs" }));
     const rc = pick ? [] : recipes().map(r => ({ ...recipeItem(r), grp: "recipes" })).filter(r => !isFav(r.ref));
-    const pr = Object.values(products()).filter(p => p.per).map(p => ({ ...prodItem(p), grp: "yours" }));
+    const mine = products(), pr = Object.values(mine).filter(p => p.per).map(p => ({ ...prodItem(p), grp: "yours" }));
     // Basics that don't fit how you eat are left out of the list, but still found when you type them.
     const bs = FOODS.map(f => ({ ...foodItem(f), grp: fits(f, ST.diet) ? "basics" : "otherDiet", alt: norm(f.en + " " + f.cs) }));
     let all = [...fv, ...rc, ...pr.filter(p => !isFav(p.ref)), ...bs.filter(b => !isFav(b.ref) && (s || b.grp === "basics"))];
     if (s) {
-      all = all.filter(it => (it.alt || norm(it.name + " " + it.sub)).includes(s))
+      // Every word has to be there, in any order and any Czech ending ("jogurty proteinové" finds "Proteinový jogurt").
+      all = all.filter(it => { const h = it.alt || norm(it.name + " " + it.sub); return words.every(w => h.includes(w)); })
         .sort((a, b) => ((a.grp === "otherDiet") - (b.grp === "otherDiet")) || (norm(b.name).startsWith(s) - norm(a.name).startsWith(s)));
     }
-    items = all.slice(0, 80);
+    all = all.slice(0, 80);
+    askShops(s);
+    const online = shops.key === s ? shops.list.filter(p => !mine[p.code]).map(p => ({ ...prodItem(p), grp: "shops", off: p })) : [];
+    items = [...all, ...online];
     let html = "", last = "";
-    items.forEach((it, i) => { if ((!s || it.grp === "otherDiet") && it.grp !== last) { html += `<div class="grp">${t(it.grp)}</div>`; last = it.grp; } html += row(it, i); });
-    res.innerHTML = html || `<p class="sub">${t("noResults")}</p>`;
-    res.querySelectorAll("[data-i]").forEach(b => b.onclick = () => openAmount(items[+b.dataset.i], { pick }));
+    all.forEach((it, i) => { if ((!s || it.grp === "otherDiet") && it.grp !== last) { html += `<div class="grp">${t(it.grp)}</div>`; last = it.grp; } html += row(it, i); });
+    if (shops.key && shops.key === s) {
+      html += `<div class="grp">${t("shops")}</div>`;
+      if (online.length) online.forEach((it, j) => html += row(it, all.length + j));
+      else html += `<p class="small">${t(shops.state === "wait" ? "shopsWait" : shops.state === "err" ? "shopsErr" : "shopsNone")}</p>`;
+      html += `<p class="small">${t("shopsNote")}</p>`;
+    } else if (!all.length) html = `<p class="sub">${t("noResults")}</p>`;
+    res.innerHTML = html;
+    res.querySelectorAll("[data-i]").forEach(b => b.onclick = () => {
+      const it = items[+b.dataset.i];
+      if (it.off) saveProduct(it.off);
+      openAmount(it, { pick });
+    });
   };
   q.oninput = draw; draw();
   if (!pick) { sh.querySelector("#mk").onclick = () => openProductForm({ name: q.value.trim() }); sh.querySelector("#mkr").onclick = () => openRecipe({ name: q.value.trim(), portions: 1, parts: [] }); }
@@ -769,7 +803,7 @@ async function handleCode(code, msg) {
   if (known?.per) return openAmount(prodItem(known));
   msg(t("looking"));
   try {
-    const p = await lookupOFF(code);
+    const p = await lookupOFF(code, getLang());
     if (p && !p.partial) { saveProduct(p); return openAmount(prodItem(p)); }
     openProductForm({ code, name: p?.name || "", brand: p?.brand || "" }, true);
   } catch (_) {

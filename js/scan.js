@@ -82,23 +82,71 @@ export async function startScan(video, onCode) {
 }
 
 // Open Food Facts lookup. Returns a product in Sousto's shape, null if unknown, or throws when offline.
-export async function lookupOFF(code) {
+export async function lookupOFF(code, lang = "en") {
   const url = `https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_en,product_name_cs,generic_name,brands,nutriments,serving_quantity`;
   const r = await fetch(url, { headers: { Accept: "application/json" } });
   if (r.status === 404) return null;
   if (!r.ok) throw new Error("http " + r.status);
   const j = await r.json();
   if (j.status !== 1 || !j.product) return null;
-  const p = j.product, n = p.nutriments || {};
-  const num = k => { const v = parseFloat(n[k]); return isFinite(v) ? v : null; };
+  return toProduct(code, j.product, lang);
+}
+
+// One Open Food Facts product in Sousto's shape (nutrition per 100 g).
+function toProduct(code, p, lang) {
+  const n = p.nutriments || {};
+  const num = k => { const v = parseFloat(n[k]); return isFinite(v) && v >= 0 ? v : null; };
   let kcal = num("energy-kcal_100g");
   if (kcal == null && num("energy_100g") != null) kcal = num("energy_100g") / 4.184;
-  const name = p.product_name_en || p.product_name || p.product_name_cs || p.generic_name || "";
-  if (kcal == null || !name) return { code, partial: true, name, brand: (p.brands || "").split(",")[0].trim() };
+  // The name in the app's language if the product has one, else its main name.
+  const name = (lang === "cs" ? p.product_name_cs || p.product_name || p.product_name_en : p.product_name_en || p.product_name || p.product_name_cs) || p.generic_name || "";
+  const brand = (Array.isArray(p.brands) ? p.brands.join(",") : p.brands || "").split(",")[0].replace(/^xx:/, "").trim().replace(/^\p{Ll}/u, c => c.toUpperCase());
+  if (kcal == null || !name) return { code, partial: true, name, brand };
   return {
-    code, src: "off", name: name.trim(), brand: (p.brands || "").split(",")[0].trim(),
+    code, src: "off", name: name.trim(), brand,
     names: { en: p.product_name_en || "", cs: p.product_name_cs || "" },
     per: { kcal: Math.round(kcal), p: num("proteins_100g"), c: num("carbohydrates_100g"), f: num("fat_100g"), fib: num("fiber_100g"), sug: num("sugars_100g"), salt: num("salt_100g") },
     serving: parseFloat(p.serving_quantity) || null
   };
+}
+
+// Search Open Food Facts by name. Czech word endings are cut off so "proteinový" finds "Protein".
+// Products sold in the user's country come first; the rest of the world fills up a short list.
+const COUNTRY = { cs: "en:czech-republic", uk: "en:united-kingdom", us: "en:united-states" };
+const STEM = /(ového|ovému|ových|ovými|ovou|ový|ová|ové|ého|ému|ých|ými|ích|ími|ou|ý|á|é|í|y|a|e|i|o|u|ů)$/;
+export function offQuery(text, lang) {
+  const words = String(text).toLowerCase().replace(/[^\p{L}\p{N}\s%-]/gu, " ").split(/\s+/).filter(w => w.length > 1).slice(0, 5);
+  return words.map(w => { const st = lang === "cs" && w.length > 4 ? w.replace(STEM, "") : w; return st.length >= 3 ? st + "*" : w; }).join(" ");
+}
+async function offSearch(q, country, lang, signal) {
+  const u = new URL("https://search.openfoodfacts.org/search");
+  u.searchParams.set("q", country ? `${q} countries:"${country}"` : q);
+  u.searchParams.set("page_size", "24");
+  u.searchParams.set("sort_by", "-popularity_key");
+  u.searchParams.set("fields", "code,product_name,product_name_en,product_name_cs,generic_name,brands,nutriments,serving_quantity");
+  const r = await fetch(u, { signal, headers: { Accept: "application/json" } });
+  if (!r.ok) throw new Error("http " + r.status);
+  const j = await r.json();
+  return (j.hits || []).filter(h => h.code).map(h => toProduct(String(h.code), h, lang)).filter(p => !p.partial);
+}
+export async function searchOFF(text, { lang = "en", units = "metric", signal } = {}) {
+  const q = offQuery(text, lang);
+  if (!q) return [];
+  const country = lang === "cs" ? COUNTRY.cs : COUNTRY[units] || "";
+  let list = country ? await offSearch(q, country, lang, signal) : [];
+  if (list.length < 8) list = list.concat(await offSearch(q, "", lang, signal));
+  // The search also looks at fields we don't show, so keep only products whose name has a searched word,
+  // and put those that have all of them first. Otherwise the order stays by popularity.
+  const fold = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const stems = q.split(" ").map(w => fold(w.replace(/\*$/, "")));
+  const seen = new Set(), out = [];
+  for (const p of list) {
+    if (seen.has(p.code)) continue; seen.add(p.code);
+    // Some products have their names mixed up between languages: show the one that matches the search.
+    const hits = s => stems.filter(w => fold(s).includes(w)).length;
+    const best = [p.name, p.names.cs, p.names.en].filter(Boolean).reduce((a, b) => hits(b) > hits(a) ? b : a);
+    const hit = hits(best + " " + p.brand);
+    if (hit) out.push({ p: { ...p, name: best.trim() }, all: hit === stems.length });
+  }
+  return out.filter(x => x.all).concat(out.filter(x => !x.all)).map(x => x.p).slice(0, 24);
 }
