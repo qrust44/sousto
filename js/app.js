@@ -3,7 +3,7 @@ import { FOODS, norm, DIETS, fits, isFV, fvKind, IDEAS, ideaFits } from "./foods
 import * as S from "./store.js";
 import { startScan, lookupOFF, searchOFF, validEAN } from "./scan.js";
 
-const VERSION = "1.11.0";
+const VERSION = "1.11.1";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1415,77 +1415,13 @@ function wipeConfirm(btn) {
   btn.textContent = t("wipeQ");
 }
 
-/* ---------- moving from hrot.org/sousto ---------- */
-// The old address sends this phone's log here in the link: #import=g.<gzip, base64url> or j.<base64url JSON>.
-// It never reaches a server (the part after # isn't sent). Only taken when this address has no log of its own yet.
-let moved = false;
-async function importFromOldAddress() {
-  const m = location.hash.match(/^#import=([gj])\.([A-Za-z0-9_-]+)$/);
-  if (!m) return;
-  history.replaceState(null, "", location.pathname + location.search);
-  try {
-    const bin = Uint8Array.from(atob(m[2].replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
-    const text = m[1] === "g" ? await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream("gzip"))).text() : new TextDecoder().decode(bin);
-    const j = JSON.parse(text);
-    if (!isObj(j) || j.app !== "sousto" || !isObj(j.data)) return;
-    if (S.get("settings", {}).onboarded) return;
-    S.restore(j.data); moved = true;
-  } catch (_) {}
-}
-
-/* ---------- a recipe from Panev (panev.hrot.org) ---------- */
-// Panev sends one serving in the link: #recipe=j.<base64url JSON> or g.<base64url gzip JSON>, format in README.
-// Only the dish's name and nutrition per serving come in; Sousto sends nothing back. On iPhone the link can't
-// reach Sousto on the home screen, so it can also be pasted into the search.
-const RECIPE_RE = /#recipe=([gj])\.([A-Za-z0-9_-]+)/;
-let pendingRecipe = null;
-async function readRecipeLink(text) {
-  const m = String(text || "").match(RECIPE_RE);
-  if (!m || m[2].length > 8000) return null;
-  try {
-    const bin = Uint8Array.from(atob(m[2].replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
-    const raw = m[1] === "g" ? await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream("gzip"))).text() : new TextDecoder().decode(bin);
-    const j = JSON.parse(raw);
-    if (!isObj(j) || j.app !== "panev" || j.v !== 1) return null;
-    const name = String(j.name ?? "").trim().slice(0, 120), kcal = num(j.kcal, 0, 5000, NaN), pg = num(j.portion_g, 0, MAX_G, 0);
-    if (!name || !Number.isFinite(kcal)) return null;
-    const one = { kcal, p: j.protein, c: j.carbs, f: j.fat, fib: j.fiber, sug: j.sugar, salt: j.salt };
-    for (const k of NK) one[k] = one[k] == null ? null : num(one[k], 0, k === "kcal" ? 5000 : 1000, null);
-    const share = v => num(v, 0, 1, 0) * 100;
-    const fvp = j.fruit != null || j.veg != null ? { fruit: share(j.fruit), veg: share(j.veg) } : { fruit: 0, veg: share(j.fvp) };
-    return { name, one, g: pg ? Math.round(pg) : null, fvp };
-  } catch (_) { return null; }
-}
-// With the portion's weight it's an ordinary food (per 100 g, grams can change); without it, the numbers as they are.
-function openPanev(r) {
-  if (!r.g) return openQuick(null, { name: r.name, n: r.one });
-  const per = {}; for (const k of NK) per[k] = r.one[k] == null ? null : r.one[k] / r.g * 100;
-  openAmount({ ref: "pv:" + norm(r.name), name: r.name, sub: "Panev", per, fvp: r.fvp, g: r.g,
-    portions: [{ g: Math.round(r.g / 2), label: "½ " + t("portionWord") }, { g: r.g, label: plural(1, "portions") }, { g: r.g * 2, label: plural(2, "portions") }] });
-}
-async function recipeFromHash() {
-  if (!RECIPE_RE.test(location.hash)) return;
-  const r = await readRecipeLink(location.hash);
-  history.replaceState(null, "", location.pathname + location.search);
-  if (!r) return toast(t("panevBad"));
-  pendingRecipe = r;
-  showPendingRecipe();
-}
-function showPendingRecipe() {
-  const r = pendingRecipe; if (!r || !ST.onboarded || (!isMobile && !standalone() && !sessionStorage.getItem("sousto-desk"))) return;
-  pendingRecipe = null; setTimeout(() => { if (sheetEl) closeSheet(true); openPanev(r); }, sheetEl ? 50 : 450);
-}
-addEventListener("hashchange", recipeFromHash);
-
 /* ---------- start ---------- */
 (async () => {
   await S.load();
-  await importFromOldAddress();
   await recipeFromHash();
   ST = loadST();
   setLang(ST.lang || detectLang());
   render();
-  if (moved) setTimeout(() => toast(t("movedOk")), 1400);
   // Intro: "sous t" rises, the last o is drawn as the ring and bitten, then the app shows.
   const sp = document.getElementById("splash");
   if (sp) {

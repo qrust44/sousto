@@ -1,4 +1,4 @@
-# Pravidla (stejná jako v qrust44/qrust44.github.io)
+# Pravidla (stejná jako v qrust44/hrot)
 
 - **Podpora:** kdekoli jsou vedle sebe možnosti podpory (Buy Me a Coffee, Liberapay, kryptoměny), je **Buy Me a Coffee vždy první**, Liberapay až za ním. Platí pro web, aplikaci, rozšíření, texty do obchodů i výčty v textu.
 - **Tlačítko podpory:** vždy „♥ Support me“ / „♥ Podpoř mě“ a okno „Support me“ / „Podpoř mě“, nikdy s názvem projektu („Support Hraz“, „Podpořit Sousto“…). Platí i pro každý nový projekt.

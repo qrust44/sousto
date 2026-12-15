@@ -1,6 +1,6 @@
 # Sousto – počítání kalorií v telefonu
 
-**Sousto** je webová aplikace (PWA) na počítání kalorií. Je primárně pro anglický trh, čeština je plnohodnotná. Jazyk se vybere podle telefonu a jde přepnout na první obrazovce nebo v Nastavení. Adresa: https://sousto.hrot.org/ (GitHub Pages z tohohle repozitáře, záznam CNAME `sousto` → `qrust44.github.io` u Porkbunu). Do 9. 12. 2026 byla na hrot.org/sousto/: tam teď zůstalo jen přesměrování, které záznamy z telefonu přenese sem (viz „Stěhování“ níž).
+**Sousto** je webová aplikace (PWA) na počítání kalorií. Je primárně pro anglický trh, čeština je plnohodnotná. Jazyk se vybere podle telefonu a jde přepnout na první obrazovce nebo v Nastavení. Adresa: https://sousto.hrot.org/ (GitHub Pages z tohohle repozitáře, záznam CNAME `sousto` → `qrust44.github.io` u Porkbunu).
 
 Bez účtu: všechno zůstává v prohlížeči v telefonu (IndexedDB). Ven jde jen číslo čárového kódu a hledaný text do Open Food Facts a, když si je člověk zapne, připomínky (viz níže).
 
@@ -63,6 +63,3 @@ https://sousto.hrot.org/#recipe=g.<base64url(gzip(JSON))>
 - `protein`, `carbs`, `fat`, `fiber`, `sugar` a `salt` jsou v gramech.
 - `fvp` je podíl ovoce a zeleniny v porci (0–1). `fruit` a `veg` ho dělí na ovoce a zeleninu. Když chybí, počítá se celé `fvp` jako zelenina.
 - Hodnoty mimo rozsah se oříznou a odkaz, který nejde přečíst, ukáže jen hlášku.
-
-## Stěhování z hrot.org/sousto
-Na staré adrese (repozitář qrust44.github.io, složka `sousto/`) je jen `index.html`, který si v telefonu přečte dosavadní záznamy (IndexedDB `sousto` / `kv`, případně localStorage `sousto`), zabalí je (gzip, base64url) a pošle sem v odkazu za `#import=`. Část za `#` se na server neposílá. Nová adresa je převezme jen tehdy, když tu ještě žádné záznamy nejsou. Starý service worker (`sousto/sw.js`) při aktualizaci smaže svou offline kopii, odregistruje se a stránku znovu načte, takže se přesměrování spustí i u lidí, kteří měli Sousto uložené offline.
