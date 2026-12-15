@@ -18,6 +18,7 @@ Bez účtu: všechno zůstává v prohlížeči v telefonu (IndexedDB). Ven jde 
 - **Přehled** (ikona sloupečků vedle ozubeného kola): série dní v řadě se zápisem (laskavě, vynechaný den nevadí; při prvním zápisu dne se ukáže i v hlášce), posledních 7 dní jako sloupečky proti cíli s průměry (šipkami starší týdny), váha s grafem vyhlazeného trendu (každé vážení se počítá asi z desetiny, záznamy jdou smazat) a **chytrý cíl**: z jídla a změny váhy za posledních až 28 dní (aspoň 4 vážení přes 14 dní a jídlo zapsané aspoň 70 % dní) spočítá, kolik tělo opravdu spálí (7 700 kcal na kg), a navrhne posun denního cíle. Jde po krocích nejvýš 250 kcal a pak týden čeká na nová data; „Teď ne“ odloží o týden. U automatických čísel se uloží jako `adj` (projeví se v rozpisu „Upraveno podle tvé váhy“, jde vrátit), u ručních se posunou obě čísla. Červená tečka na ikoně, když čeká návrh. Zapsaná váha aktualizuje váhu v profilu.
 - **Kopírování:** u každého jídla tři tečky: přidat do dneška (u starších dní), uložit jako recept, smazat celé jídlo (s Vrátit). U staršího dne dole „Zkopírovat celý den do dneška“. V Nedávných nahoře „Jako včera“ po jídlech nebo celý den.
 - **Recepty:** v Hledání „Nový recept“: název, suroviny (vyhledají se jako jídlo, gramy jdou přepsat), počet porcí. Zapisuje se jako jídlo na 100 g celku s porcemi 1 porce / 2 porce / celý recept; ovoce a zelenina se do teček počítají podílem (`fvp`). V Hledání skupina „Moje recepty“, úprava přes odkaz v okně s gramy. Recept jde uložit i z jídla dne.
+- **Recepty z aplikace Panev** ([panev.hrot.org](https://panev.hrot.org), recepty a vaření od stejného autora): v aplikaci Panev jde v Nastavení zapnout tlačítko „Do Sousta“. To otevře odkaz `https://sousto.hrot.org/#recipe=…` s názvem jídla a hodnotami na jednu porci. Sousto ho přečte (`readRecipeLink` v `js/app.js`) a otevře okno s gramy jako u každého jídla: předvyplněná je jedna porce a jsou tam pilulky ½ porce, 1 porce a 2 porce. Zapisuje se na 100 g (`ref` `pv:…`, podtitul „Panev“) a ovoce a zelenina se počítají do teček podílem (`fvp`). Když odkaz nemá váhu porce, otevře se Rychlý zápis s vyplněnými čísly. Pokud Sousto ještě nemá hotový úvodní průvodce, recept počká, až průvodce skončí. Na iPhonu se odkaz z aplikace na ploše otevře v Safari, ne v Soustu na ploše. Panev ho proto zároveň zkopíruje a stačí ho **vložit do Hledání** v Soustu. Sousto nic neposílá zpátky. Formát odkazu je níže.
 - **Nákupní seznam:** v Nápadech u každého nápadu „Na nákup“ (přidá suroviny), košík v hlavičce s počtem; odškrtávání, vlastní položky, smazání odškrtnutých, sdílení textu.
 - **Produkt chybí v Open Food Facts:** formulář na opsání etikety (na 100 g), uloží se natrvalo.
 - Úprava a mazání záznamů s posuvníkem gramáže, „Vrátit“ po přidání i smazání, hvězdička = oblíbené.
@@ -43,6 +44,25 @@ Barvy: pistácie `#B5D06A`, okurka `#22351C`, malina `#E23D64` (bílkoviny, hlav
 
 ## Dál
 2. AI z textu a hlasu (malý backend s limitem na uživatele), 3. AI z fotky jídla a etiket, 4. odznak na ikoně a zkratky na Androidu, volitelný účet a synchronizace.
+
+## Odkaz na recept z aplikace Panev (`#recipe=`)
+```
+https://sousto.hrot.org/#recipe=j.<base64url(JSON)>
+https://sousto.hrot.org/#recipe=g.<base64url(gzip(JSON))>
+```
+`j.` je JSON v UTF-8, `g.` totéž zabalené gzipem. base64url je base64 s `-` a `_` a bez `=` na konci. Část za `#` se na server neposílá. Všechny hodnoty jsou na **jednu porci**, chybějící klíče se berou jako neznámé:
+
+```json
+{"app":"panev","v":1,"name":"Shakshuka","lang":"cs","portion_g":509,"kcal":476,"protein":21.5,"carbs":39.4,
+ "fat":25.7,"fiber":7.3,"sugar":13.1,"salt":2,"fvp":0.7,"fruit":0,"veg":0.7}
+```
+
+- `app` musí být `"panev"` a `v` musí být `1`, jinak se odkaz nepřijme.
+- `name` je povinný, `kcal` taky (0–5000).
+- `portion_g` je váha porce v gramech.
+- `protein`, `carbs`, `fat`, `fiber`, `sugar` a `salt` jsou v gramech.
+- `fvp` je podíl ovoce a zeleniny v porci (0–1). `fruit` a `veg` ho dělí na ovoce a zeleninu. Když chybí, počítá se celé `fvp` jako zelenina.
+- Hodnoty mimo rozsah se oříznou a odkaz, který nejde přečíst, ukáže jen hlášku.
 
 ## Stěhování z hrot.org/sousto
 Na staré adrese (repozitář qrust44.github.io, složka `sousto/`) je jen `index.html`, který si v telefonu přečte dosavadní záznamy (IndexedDB `sousto` / `kv`, případně localStorage `sousto`), zabalí je (gzip, base64url) a pošle sem v odkazu za `#import=`. Část za `#` se na server neposílá. Nová adresa je převezme jen tehdy, když tu ještě žádné záznamy nejsou. Starý service worker (`sousto/sw.js`) při aktualizaci smaže svou offline kopii, odregistruje se a stránku znovu načte, takže se přesměrování spustí i u lidí, kteří měli Sousto uložené offline.

@@ -3,7 +3,7 @@ import { FOODS, norm, DIETS, fits, isFV, fvKind, IDEAS, ideaFits } from "./foods
 import * as S from "./store.js";
 import { startScan, lookupOFF, searchOFF, validEAN } from "./scan.js";
 
-const VERSION = "1.10.0";
+const VERSION = "1.11.0";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -251,6 +251,7 @@ function render() {
   if (!isMobile && !standalone() && !sessionStorage.getItem("sousto-desk")) return renderDesk();
   if (!ST.onboarded) return renderOb();
   renderMain();
+  showPendingRecipe();
 }
 
 // On a computer: what Sousto is, and a big QR code to open it on the phone.
@@ -725,23 +726,30 @@ function openSearch(opts = {}) {
       openAmount(it, { pick });
     });
   };
-  q.oninput = draw; draw();
+  q.oninput = async () => {
+    // A link from Panev pasted here (on iPhone the link can't open Sousto from the home screen).
+    if (!pick && RECIPE_RE.test(q.value)) { const r = await readRecipeLink(q.value); if (r) { closeSheet(true); return openPanev(r); } q.value = ""; toast(t("panevBad")); }
+    draw();
+  };
+  draw();
   if (!pick) { sh.querySelector("#mk").onclick = () => openProductForm({ name: q.value.trim() }); sh.querySelector("#mkr").onclick = () => openRecipe({ name: q.value.trim(), portions: 1, parts: [] }); }
   setTimeout(() => q.focus(), 320);
 }
 
 /* quick add */
-function openQuick(e) {
+function openQuick(e, pre) {
   const isE = e && e.id, n = tracked(ST.track).filter(k => ["p", "c", "f"].includes(k));
+  if (!isE && pre) e = pre;
+  const has = isE || !!pre;
   let meal = e?.meal || mealNow();
   const sh = openSheet(t("quickT"), `
-    <label class="fld"><span>${t("kcal")}</span><div class="inp"><input id="q-k" type="number" inputmode="numeric" value="${isE ? Math.round(e.n.kcal || 0) : ""}" placeholder="0"><em>kcal</em></div></label>
-    ${n.length ? `<div class="fields">${n.map(k => `<label class="fld"><span>${t(NUTS.find(x => x[0] === k)[1])}</span><div class="inp"><input data-qn="${k}" type="number" inputmode="decimal" value="${isE && e.n[k] != null ? Math.round(e.n[k]) : ""}" placeholder="0"><em>g</em></div></label>`).join("")}</div>` : ""}
-    <label class="fld"><span>${t("quickName")}</span><div class="inp"><input id="q-n" type="text" maxlength="120" value="${isE ? esc(e.name) : ""}" placeholder="${t("quickNamePh")}"></div></label>
+    <label class="fld"><span>${t("kcal")}</span><div class="inp"><input id="q-k" type="number" inputmode="numeric" value="${has ? Math.round(e.n.kcal || 0) : ""}" placeholder="0"><em>kcal</em></div></label>
+    ${n.length ? `<div class="fields">${n.map(k => `<label class="fld"><span>${t(NUTS.find(x => x[0] === k)[1])}</span><div class="inp"><input data-qn="${k}" type="number" inputmode="decimal" value="${has && e.n[k] != null ? Math.round(e.n[k]) : ""}" placeholder="0"><em>g</em></div></label>`).join("")}</div>` : ""}
+    <label class="fld"><span>${t("quickName")}</span><div class="inp"><input id="q-n" type="text" maxlength="120" value="${has ? esc(e.name) : ""}" placeholder="${t("quickNamePh")}"></div></label>
     <div class="fld"><span>${t("meal")}</span><div class="pills">${["b", "l", "d", "s"].map(m => `<button class="pill" data-m="${m}" aria-pressed="${m === meal}">${t("meal_" + m)}</button>`).join("")}</div></div>`,
     isE ? `<div class="row2"><button class="btn ghost small" id="q-del" style="flex:none">${t("del")}</button><button class="btn" id="q-ok">${t("save")}</button></div>` : `<button class="btn" id="q-ok">${t("add")}</button>`);
   sh.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { meal = b.dataset.m; sh.querySelectorAll("[data-m]").forEach(x => x.setAttribute("aria-pressed", x === b)); });
-  if (!isE) setTimeout(() => sh.querySelector("#q-k").focus(), 320);
+  if (!has) setTimeout(() => sh.querySelector("#q-k").focus(), 320);
   sh.querySelector("#q-ok").onclick = () => {
     const kv = sh.querySelector("#q-k").value, k = num(kv, 0, 20000, NaN);
     if (kv === "" || !(parseFloat(kv.replace(",", ".")) >= 0) || !Number.isFinite(k)) { sh.querySelector("#q-k").focus(); return; }
@@ -1425,10 +1433,55 @@ async function importFromOldAddress() {
   } catch (_) {}
 }
 
+/* ---------- a recipe from Panev (panev.hrot.org) ---------- */
+// Panev sends one serving in the link: #recipe=j.<base64url JSON> or g.<base64url gzip JSON>, format in README.
+// Only the dish's name and nutrition per serving come in; Sousto sends nothing back. On iPhone the link can't
+// reach Sousto on the home screen, so it can also be pasted into the search.
+const RECIPE_RE = /#recipe=([gj])\.([A-Za-z0-9_-]+)/;
+let pendingRecipe = null;
+async function readRecipeLink(text) {
+  const m = String(text || "").match(RECIPE_RE);
+  if (!m || m[2].length > 8000) return null;
+  try {
+    const bin = Uint8Array.from(atob(m[2].replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+    const raw = m[1] === "g" ? await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream("gzip"))).text() : new TextDecoder().decode(bin);
+    const j = JSON.parse(raw);
+    if (!isObj(j) || j.app !== "panev" || j.v !== 1) return null;
+    const name = String(j.name ?? "").trim().slice(0, 120), kcal = num(j.kcal, 0, 5000, NaN), pg = num(j.portion_g, 0, MAX_G, 0);
+    if (!name || !Number.isFinite(kcal)) return null;
+    const one = { kcal, p: j.protein, c: j.carbs, f: j.fat, fib: j.fiber, sug: j.sugar, salt: j.salt };
+    for (const k of NK) one[k] = one[k] == null ? null : num(one[k], 0, k === "kcal" ? 5000 : 1000, null);
+    const share = v => num(v, 0, 1, 0) * 100;
+    const fvp = j.fruit != null || j.veg != null ? { fruit: share(j.fruit), veg: share(j.veg) } : { fruit: 0, veg: share(j.fvp) };
+    return { name, one, g: pg ? Math.round(pg) : null, fvp };
+  } catch (_) { return null; }
+}
+// With the portion's weight it's an ordinary food (per 100 g, grams can change); without it, the numbers as they are.
+function openPanev(r) {
+  if (!r.g) return openQuick(null, { name: r.name, n: r.one });
+  const per = {}; for (const k of NK) per[k] = r.one[k] == null ? null : r.one[k] / r.g * 100;
+  openAmount({ ref: "pv:" + norm(r.name), name: r.name, sub: "Panev", per, fvp: r.fvp, g: r.g,
+    portions: [{ g: Math.round(r.g / 2), label: "½ " + t("portionWord") }, { g: r.g, label: plural(1, "portions") }, { g: r.g * 2, label: plural(2, "portions") }] });
+}
+async function recipeFromHash() {
+  if (!RECIPE_RE.test(location.hash)) return;
+  const r = await readRecipeLink(location.hash);
+  history.replaceState(null, "", location.pathname + location.search);
+  if (!r) return toast(t("panevBad"));
+  pendingRecipe = r;
+  showPendingRecipe();
+}
+function showPendingRecipe() {
+  const r = pendingRecipe; if (!r || !ST.onboarded || (!isMobile && !standalone() && !sessionStorage.getItem("sousto-desk"))) return;
+  pendingRecipe = null; setTimeout(() => { if (sheetEl) closeSheet(true); openPanev(r); }, sheetEl ? 50 : 450);
+}
+addEventListener("hashchange", recipeFromHash);
+
 /* ---------- start ---------- */
 (async () => {
   await S.load();
   await importFromOldAddress();
+  await recipeFromHash();
   ST = loadST();
   setLang(ST.lang || detectLang());
   render();
