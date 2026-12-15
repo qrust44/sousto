@@ -5,8 +5,17 @@
 <title>Sousto – calorie tracker</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Sousto is a free, private calorie and protein tracker for your phone. Scan barcodes, log food in seconds and get meal ideas that fit how you eat. No account, works offline.">
-<meta name="theme-color" content="#fbfaf3" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#121a10" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff">
+<script>
+/* Light or dark before the first paint, so the app never flashes the wrong colours.
+   The choice lives in Settings (stored with the rest); a copy is kept here so it's known right away. */
+(() => {
+  let m = "auto"; try { m = localStorage.getItem("sousto-theme") || "auto"; } catch (_) {}
+  const dark = m === "dark" || (m !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.classList.toggle("dark", dark);
+  document.querySelector('meta[name="theme-color"]').content = dark ? "#22351c" : "#ffffff";
+})();
+</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">

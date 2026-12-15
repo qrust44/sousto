@@ -40,7 +40,9 @@ Na stránce pro počítač v patičce a v aplikaci dole v Nastavení: „Made by
 - `store/` snímky obrazovky (používá je i hrot.org v sekci Development → Apps)
 
 ## Identita
-Barvy: pistácie `#B5D06A`, okurka `#22351C`, malina `#E23D64` (bílkoviny, hlavní akce), žloutek `#FFC83D` (tréninkový den), smetana `#FBFAF3`, noc `#121A10`. Písma Unbounded (čísla, nadpisy) a Figtree (text). Logo: kruh s výrazným ukousnutím vpravo nahoře (tři oblouky, r = 13,5 na vzdálenosti 42 od středu), slovní značka malými písmeny „sousto“. Tón: kamarád, ne trenér, bez výčitek.
+Barvy: pistácie `#B5D06A`, okurka `#22351C`, malina `#E23D64` (bílkoviny, hlavní akce), žloutek `#FFC83D` (tréninkový den). Pozadí ve světlém vzhledu bílé `#FFFFFF`, v tmavém okurková `#22351C` (karty `#2A4023`).
+
+**Vzhled** (Nastavení → Vzhled): světlý, tmavý, nebo podle systému (výchozí). Tmavý je třída `dark` na `<html>` (barvy v `app.css` pod `:root.dark` a `.dark …`), nastaví ji už malý skript v `<head>` v `index.html` podle kopie volby v localStorage (`sousto-theme`), takže aplikace při startu nebliká. Volba se ukládá s ostatním nastavením (`theme`), při „podle systému“ se přepne hned, jak se přepne telefon. Písma Unbounded (čísla, nadpisy) a Figtree (text). Logo: kruh s výrazným ukousnutím vpravo nahoře (tři oblouky, r = 13,5 na vzdálenosti 42 od středu), slovní značka malými písmeny „sousto“. Tón: kamarád, ne trenér, bez výčitek.
 
 ## Dál
 2. AI z textu a hlasu (malý backend s limitem na uživatele), 3. AI z fotky jídla a etiket, 4. odznak na ikoně a zkratky na Androidu, volitelný účet a synchronizace.

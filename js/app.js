@@ -3,7 +3,7 @@ import { FOODS, norm, DIETS, fits, isFV, fvKind, IDEAS, ideaFits } from "./foods
 import * as S from "./store.js";
 import { startScan, lookupOFF, searchOFF, validEAN } from "./scan.js";
 
-const VERSION = "1.11.1";
+const VERSION = "1.12.0";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -63,7 +63,8 @@ const bites = (deg, R = 96, r = 13) => [-13, 0, 13].map(o => { const a = (deg + 
 const NUTS = [["p", "protein"], ["c", "carbs"], ["f", "fat"], ["fib", "fiber"], ["sug", "sugar"], ["salt", "salt"]];
 // What's shown for a tracking choice. Carnivore leaves out fibre: there's nothing to get it from.
 const tracked = (tr, diet = ST.diet) => ({ kcal: [], protein: ["p"], macros: ["p", "c", "f"], all: ["p", "c", "f", "fib", "sug", "salt"] }[tr] || ["p"]).filter(k => !(diet === "carni" && k === "fib"));
-const DEF = { lang: null, track: "protein", goal: "keep", diet: "omni", emph: [], auto: true, body: { sex: "m", age: 30, height: 175, weight: 75, act: 2, wk: 1, type: "gym", dur: 60 }, kcal: { rest: 2200, train: 2550 }, tg: { p: 120, c: 260, f: 75, fib: 30, sug: 55, salt: 5 }, onboarded: false, waterMode: "auto", water: 2000, adj: 0, snooze: null, rem: { on: false, list: [] }, units: "metric" };
+const THEMES = ["light", "dark", "auto"];
+const DEF = { lang: null, track: "protein", goal: "keep", diet: "omni", emph: [], auto: true, body: { sex: "m", age: 30, height: 175, weight: 75, act: 2, wk: 1, type: "gym", dur: 60 }, kcal: { rest: 2200, train: 2550 }, tg: { p: 120, c: 260, f: 75, fib: 30, sug: 55, salt: 5 }, onboarded: false, waterMode: "auto", water: 2000, adj: 0, snooze: null, rem: { on: false, list: [] }, units: "metric", theme: "auto" };
 // Reminders: meals, three for drinks, weighing on one day of the week.
 const REM_DEF = [{ k: "b", on: false, t: "08:00" }, { k: "l", on: true, t: "12:30" }, { k: "d", on: true, t: "18:30" }, { k: "w", on: true, t: "10:00" }, { k: "w", on: true, t: "15:00" }, { k: "w", on: false, t: "19:00" }, { k: "kg", on: false, t: "07:30", d: 1 }];
 const EMPH = ["fv", "fruit", "veg", "prot", "fib", "sug", "salt"];
@@ -89,7 +90,8 @@ function cleanST(raw) {
     rem: { on: isObj(s.rem) && s.rem.on === true, list: REM_DEF.map((x, i) => { const r = isObj(s.rem) && Array.isArray(s.rem.list) && isObj(s.rem.list[i]) && s.rem.list[i].k === x.k ? s.rem.list[i] : {};
       return { k: x.k, on: typeof r.on === "boolean" ? r.on : x.on, t: typeof r.t === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(r.t) ? r.t : x.t, ...(x.k === "kg" ? { d: Number.isInteger(r.d) && r.d >= 0 && r.d <= 6 ? r.d : x.d } : {}) }; }) },
     waterMode: oneOf(s.waterMode, ["auto", "custom", "off"], s.water === 0 ? "off" : "auto"), water: r50(num(s.water, 500, 6000, D.water)) || D.water, adj: r10(num(s.adj, -800, 800, 0)), snooze: typeof s.snooze === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.snooze) ? s.snooze : null,
-    units: oneOf(s.units, UNITS, s.onboarded ? "metric" : guessUnits())
+    units: oneOf(s.units, UNITS, s.onboarded ? "metric" : guessUnits()),
+    theme: oneOf(s.theme, THEMES, "auto")
   };
   for (const n of Object.keys(D.tg)) out.tg[n] = num(tg[n], 0, 2000, D.tg[n]);
   if (out.emph.includes("fv")) out.emph = out.emph.filter(v => v !== "fruit" && v !== "veg");
@@ -345,6 +347,15 @@ const toggleEmph = (arr, v) => { const i = arr.indexOf(v); if (i >= 0) return ar
 const syncEmph = (root, arr) => root.querySelectorAll("[data-emph]").forEach(b => b.setAttribute("aria-pressed", arr.includes(b.dataset.emph)));
 const bodyFields = b => `<div class="fields ${imp() ? "imp" : ""}"><label class="fld"><span>${t("age")}</span><div class="inp"><input id="b-age" type="number" inputmode="numeric" value="${b.age}" min="13" max="100"><em>${t("years")}</em></div></label>
   <div class="fld"><span>${t("height")}</span>${uIn("h", "height", b.height)}</div><div class="fld"><span>${t("weight")}</span>${uIn("w", "weight", b.weight)}</div></div>`;
+/* ---------- light and dark ---------- */
+const darkQ = matchMedia("(prefers-color-scheme: dark)");
+function applyTheme() {
+  const m = ST?.theme || "auto", dark = m === "dark" || (m === "auto" && darkQ.matches);
+  document.documentElement.classList.toggle("dark", dark);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#22351c" : "#ffffff");
+  try { localStorage.setItem("sousto-theme", m); } catch (_) {}
+}
+darkQ.addEventListener?.("change", applyTheme);
 const unitsSeg = () => `<div class="fld"><span>${t("units")}</span><div class="seg wide" role="group" aria-label="${t("units")}">${UNITS.map(u => `<button data-un="${u}" aria-pressed="${ST.units === u}">${t("u_" + u)}</button>`).join("")}</div></div>`;
 function targetFields(src, track, diet = ST.diet) {
   const n = tracked(track, diet);
@@ -1331,6 +1342,7 @@ function openSettings() {
   const sel = (id, vals, cur, lab) => `<div class="inp"><select id="${id}">${vals.map(v => `<option value="${v}" ${v == cur ? "selected" : ""}>${esc(lab(v))}</option>`).join("")}</select></div>`;
   const sh = openSheet(t("settings"), `
     <div class="setgrp"><h3>${t("language")}</h3><div class="seg wide" role="group"><button data-l="en" aria-pressed="${getLang() === "en"}">English</button><button data-l="cs" aria-pressed="${getLang() === "cs"}">Čeština</button></div></div>
+    <div class="setgrp"><h3>${t("look")}</h3><div class="seg wide" role="group" aria-label="${t("look")}">${THEMES.map(v => `<button data-th="${v}" aria-pressed="${ST.theme === v}">${t("th_" + v)}</button>`).join("")}</div></div>
     <div class="setgrp"><h3>${t("units")}</h3><div class="seg wide" role="group" aria-label="${t("units")}">${UNITS.map(u => `<button data-un="${u}" aria-pressed="${ST.units === u}">${t("u_" + u)}</button>`).join("")}</div><p class="small" style="margin:0">${t("u_" + ST.units + "_d")}</p></div>
     <div class="setgrp"><h3>${t("tracking")}</h3><div class="pills">${["kcal", "protein", "macros", "all"].map(v => `<button class="pill" data-tr="${v}" aria-pressed="${ST.track === v}">${t("trk_" + v)}</button>`).join("")}</div></div>
     <div class="setgrp"><h3>${t("water")}</h3><div class="pills">${["auto", "custom", "off"].map(v => `<button class="pill" data-wm="${v}" aria-pressed="${ST.waterMode === v}">${v === "auto" ? `${t("wAuto")} · <span id="w-auto"></span>` : t("w_" + v)}</button>`).join("")}</div>
@@ -1377,6 +1389,7 @@ function openSettings() {
   sh.querySelector("#prof").addEventListener("input", live);
   sh.querySelector("#prof").addEventListener("change", live);
   sh.querySelectorAll("[data-l]").forEach(x => x.onclick = () => { readAll(); setLang(x.dataset.l); ST.lang = x.dataset.l; saveST(); if (ST.rem.on) remLater(); closeSheet(true); renderMain(); openSettings(); });
+  sh.querySelectorAll("[data-th]").forEach(x => x.onclick = () => { ST.theme = x.dataset.th; saveST(); applyTheme(); sh.querySelectorAll("[data-th]").forEach(y => y.setAttribute("aria-pressed", y === x)); });
   sh.querySelectorAll("[data-un]").forEach(x => x.onclick = () => { if (x.dataset.un === ST.units) return; readAll(); readW(); if (ST.body.weight !== w0) logWeight(ST.body.weight); ST.units = x.dataset.un; saveST(); if (ST.rem.on) remLater(); closeSheet(true); renderMain(); openSettings(); });
   sh.querySelectorAll("[data-tr]").forEach(x => x.onclick = () => { readAll(); ST.track = x.dataset.tr; sh.querySelectorAll("[data-tr]").forEach(y => y.setAttribute("aria-pressed", y === x)); drawTg(); });
   sh.querySelectorAll("[data-goal]").forEach(x => x.onclick = () => { readAll(); ST.goal = x.dataset.goal; sh.querySelectorAll("[data-goal]").forEach(y => y.setAttribute("aria-pressed", y === x)); live(); });
@@ -1400,7 +1413,7 @@ function openSettings() {
     try {
       const j = JSON.parse(await f.text());
       if (!isObj(j) || j.app !== "sousto" || !isObj(j.data)) throw 0;
-      S.restore(j.data); ST = loadST(); if (ST.lang) setLang(ST.lang);
+      S.restore(j.data); ST = loadST(); applyTheme(); if (ST.lang) setLang(ST.lang);
       closeSheet(); render(); toast(t("imported"));
     } catch (_) { toast(t("importBad")); }
   };
@@ -1409,17 +1422,61 @@ function openSettings() {
 // Two taps to delete: the button turns into the question.
 function wipeConfirm(btn) {
   if (btn.dataset.armed) {
-    S.wipe(); ST = structuredClone(DEF); setLang(detectLang()); ST.lang = getLang(); closeSheet(); cur = S.dayKey(new Date()); render(); return;
+    S.wipe(); ST = structuredClone(DEF); applyTheme(); setLang(detectLang()); ST.lang = getLang(); closeSheet(); cur = S.dayKey(new Date()); render(); return;
   }
   btn.dataset.armed = "1"; btn.classList.remove("ghost"); btn.classList.add("ras"); btn.style.color = ""; btn.style.height = "auto"; btn.style.padding = "12px 16px"; btn.style.fontSize = "14px";
   btn.textContent = t("wipeQ");
 }
 
+/* ---------- a recipe from Panev (panev.hrot.org) ---------- */
+// Panev sends one serving in the link: #recipe=j.<base64url JSON> or g.<base64url gzip JSON>, format in README.
+// Only the dish's name and nutrition per serving come in; Sousto sends nothing back. On iPhone the link can't
+// reach Sousto on the home screen, so it can also be pasted into the search.
+const RECIPE_RE = /#recipe=([gj])\.([A-Za-z0-9_-]+)/;
+let pendingRecipe = null;
+async function readRecipeLink(text) {
+  const m = String(text || "").match(RECIPE_RE);
+  if (!m || m[2].length > 8000) return null;
+  try {
+    const bin = Uint8Array.from(atob(m[2].replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+    const raw = m[1] === "g" ? await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream("gzip"))).text() : new TextDecoder().decode(bin);
+    const j = JSON.parse(raw);
+    if (!isObj(j) || j.app !== "panev" || j.v !== 1) return null;
+    const name = String(j.name ?? "").trim().slice(0, 120), kcal = num(j.kcal, 0, 5000, NaN), pg = num(j.portion_g, 0, MAX_G, 0);
+    if (!name || !Number.isFinite(kcal)) return null;
+    const one = { kcal, p: j.protein, c: j.carbs, f: j.fat, fib: j.fiber, sug: j.sugar, salt: j.salt };
+    for (const k of NK) one[k] = one[k] == null ? null : num(one[k], 0, k === "kcal" ? 5000 : 1000, null);
+    const share = v => num(v, 0, 1, 0) * 100;
+    const fvp = j.fruit != null || j.veg != null ? { fruit: share(j.fruit), veg: share(j.veg) } : { fruit: 0, veg: share(j.fvp) };
+    return { name, one, g: pg ? Math.round(pg) : null, fvp };
+  } catch (_) { return null; }
+}
+// With the portion's weight it's an ordinary food (per 100 g, grams can change); without it, the numbers as they are.
+function openPanev(r) {
+  if (!r.g) return openQuick(null, { name: r.name, n: r.one });
+  const per = {}; for (const k of NK) per[k] = r.one[k] == null ? null : r.one[k] / r.g * 100;
+  openAmount({ ref: "pv:" + norm(r.name), name: r.name, sub: "Panev", per, fvp: r.fvp, g: r.g,
+    portions: [{ g: Math.round(r.g / 2), label: "½ " + t("portionWord") }, { g: r.g, label: plural(1, "portions") }, { g: r.g * 2, label: plural(2, "portions") }] });
+}
+async function recipeFromHash() {
+  if (!RECIPE_RE.test(location.hash)) return;
+  const r = await readRecipeLink(location.hash);
+  history.replaceState(null, "", location.pathname + location.search);
+  if (!r) return toast(t("panevBad"));
+  pendingRecipe = r;
+  showPendingRecipe();
+}
+function showPendingRecipe() {
+  const r = pendingRecipe; if (!r || !ST.onboarded || (!isMobile && !standalone() && !sessionStorage.getItem("sousto-desk"))) return;
+  pendingRecipe = null; setTimeout(() => { if (sheetEl) closeSheet(true); openPanev(r); }, sheetEl ? 50 : 450);
+}
+addEventListener("hashchange", recipeFromHash);
+
 /* ---------- start ---------- */
 (async () => {
   await S.load();
   await recipeFromHash();
-  ST = loadST();
+  ST = loadST(); applyTheme();
   setLang(ST.lang || detectLang());
   render();
   // Intro: "sous t" rises, the last o is drawn as the ring and bitten, then the app shows.
