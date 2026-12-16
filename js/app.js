@@ -3,7 +3,7 @@ import { FOODS, norm, DIETS, fits, isFV, fvKind, IDEAS, ideaFits } from "./foods
 import * as S from "./store.js";
 import { startScan, lookupOFF, searchOFF, validEAN } from "./scan.js";
 
-const VERSION = "1.14.0";
+const VERSION = "1.15.0";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -686,7 +686,7 @@ function openIdeas(slot = mealNow(), round = 0) {
 /* search */
 function openSearch(opts = {}) {
   const pick = opts.pick;
-  const sh = openSheet(pick ? t("pickIngr") : t("search"), `<div class="inp"><input id="q" type="search" placeholder="${t("searchPh")}" autocomplete="off" enterkeyhint="search"></div><div id="res" class="list"></div>${pick ? "" : `<div class="row2 wrap"><button class="btn ghost small" id="mk">${IC.plus} ${t("createFood")}</button><button class="btn ghost small" id="mkr">${IC.book} ${t("newRecipe")}</button></div>`}`);
+  const sh = openSheet(pick ? t("pickIngr") : t("search"), `<div class="inp"><input id="q" type="search" placeholder="${t("searchPh")}" autocomplete="off" enterkeyhint="search"></div>${!pick && (isIOS || S.get("panevSeen")) ? `<button class="btn ghost small pvp" id="pv-paste">${IC.copy} ${t("panevPaste")}</button>` : ""}<div id="res" class="list"></div>${pick ? "" : `<div class="row2 wrap"><button class="btn ghost small" id="mk">${IC.plus} ${t("createFood")}</button><button class="btn ghost small" id="mkr">${IC.book} ${t("newRecipe")}</button></div>`}`);
   const q = sh.querySelector("#q"), res = sh.querySelector("#res");
   const row = (it, i) => `<button class="li" data-i="${i}"><span class="nm"><span>${esc(it.name)}</span><small>${esc([it.sub, it.ref?.startsWith("r:") ? t("recipePortion", { n: fmt(it.per.kcal * it.g / 100) }) : fmt(it.per.kcal) + " kcal / 100 g"].filter(Boolean).join(" · "))}</small></span><span class="plus">+</span></button>`;
   let items = [];
@@ -743,6 +743,7 @@ function openSearch(opts = {}) {
     draw();
   };
   draw();
+  const pv = sh.querySelector("#pv-paste"); if (pv) pv.onclick = pasteFromPanev;
   if (!pick) { sh.querySelector("#mk").onclick = () => openProductForm({ name: q.value.trim() }); sh.querySelector("#mkr").onclick = () => openRecipe({ name: q.value.trim(), portions: 1, parts: [] }); }
   setTimeout(() => q.focus(), 320);
 }
@@ -1473,8 +1474,19 @@ async function readRecipeLink(text) {
     return { name, one, g: pg ? Math.round(pg) : null, fvp };
   } catch (_) { return null; }
 }
+// "Paste from Panev": on iPhone the home-screen apps can't hand a link to each other, so Panev copies it and this
+// button reads it from the clipboard (iOS asks once with its own Paste bubble). Shown on iPhone, or once Panev was used.
+async function pasteFromPanev() {
+  let txt = "";
+  try { txt = await navigator.clipboard.readText(); } catch (_) { return toast(t("panevNoClip")); }
+  if (!RECIPE_RE.test(txt)) return toast(t("panevNoLink"));
+  const r = await readRecipeLink(txt);
+  if (!r) return toast(t("panevBad"));
+  closeSheet(true); openPanev(r);
+}
 // With the portion's weight it's an ordinary food (per 100 g, grams can change); without it, the numbers as they are.
 function openPanev(r) {
+  if (!S.get("panevSeen")) S.set("panevSeen", 1);
   if (!r.g) return openQuick(null, { name: r.name, n: r.one });
   const per = {}; for (const k of NK) per[k] = r.one[k] == null ? null : r.one[k] / r.g * 100;
   openAmount({ ref: "pv:" + norm(r.name), name: r.name, sub: "Panev", per, fvp: r.fvp, g: r.g,
