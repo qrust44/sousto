@@ -222,9 +222,51 @@ const KIND = {
   lasagne: "MDk", sushi: "Fk", vegsoup: "k", potsoup: "k"
 };
 
+// Canteen and pub plates, whole as they're served (the dish with its sides), per 100 g.
+// Worked out from typical recipes and portions; every canteen cooks a little differently, so they're estimates.
+// Columns: id, English, Czech, kcal, protein, carbs, fat, fibre, sugar, salt, usual portion in g, kind, soup?
+const PLATES = [
+  ["pl-svickova", "Svíčková with 4 dumplings", "Svíčková se 4 knedlíky", 177, 8.2, 22.4, 6.1, 1.2, 3, 1, 410, "MDEk"],
+  ["pl-gulas", "Beef goulash with 4 dumplings", "Hovězí guláš se 4 knedlíky", 165, 9.4, 20.6, 4.9, 1.2, 2, 1.1, 410, "MDEk"],
+  ["pl-veproknedlo", "Roast pork, dumplings and sauerkraut", "Vepřo knedlo zelo", 177, 11.4, 16.1, 7.4, 1.5, 2.5, 1, 420, "MDEk"],
+  ["pl-rajska", "Beef in tomato sauce with dumplings", "Rajská omáčka s masem a knedlíkem", 165, 8.2, 24.3, 4, 1.2, 5, 1, 410, "MDEk"],
+  ["pl-koprovka", "Dill sauce with egg and potatoes", "Koprovka s vejcem a bramborem", 94, 3.3, 12.1, 3.8, 1, 2, 0.6, 500, "DEk"],
+  ["pl-paprikas", "Chicken paprikash with pasta", "Kuře na paprice s těstovinami", 149, 9.6, 16.9, 4.6, 0.8, 1.5, 0.7, 420, "MDk"],
+  ["pl-papriky", "Stuffed peppers in tomato sauce with dumpling", "Plněné papriky s knedlíkem", 140, 6, 17, 5, 1, 5, 0.9, 450, "MDEk"],
+  ["pl-rizek-br", "Pork schnitzel with boiled potatoes", "Vepřový řízek s vařeným bramborem", 161, 9.7, 15.7, 6.5, 1.1, 0.6, 0.5, 350, "MEk"],
+  ["pl-rizek-sal", "Schnitzel with potato salad", "Řízek s bramborovým salátem", 197, 10, 12.3, 11.9, 0.8, 1.5, 1, 350, "MEk"],
+  ["pl-rizek-kure", "Chicken schnitzel with fries", "Kuřecí řízek s hranolky", 271, 12.7, 26, 13, 1.9, 0.5, 0.8, 300, "MEk"],
+  ["pl-syr", "Fried cheese with fries and tartar sauce", "Smažený sýr s hranolky a tatarkou", 347, 8.5, 24.1, 23.9, 1.6, 1.2, 1.1, 350, "DEk"],
+  ["pl-kure-ryze", "Chicken breast with rice", "Kuřecí plátek s rýží", 145, 14.8, 16, 1.7, 0.3, 0.2, 0.4, 350, "Mk"],
+  ["pl-kure-pec", "Roast chicken with potatoes", "Pečené kuře s bramborem", 151, 13.5, 10, 6.3, 0.9, 0.4, 0.5, 400, "Mk"],
+  ["pl-sekana", "Meatloaf with mashed potatoes", "Sekaná s bramborovou kaší", 160, 6.9, 11.6, 9.6, 0.9, 1.2, 0.9, 400, "MDEk"],
+  ["pl-ryba", "Fried fish fillet with potatoes", "Smažené rybí filé s bramborem", 135, 7.5, 15.7, 4.8, 1, 0.5, 0.5, 350, "FEk"],
+  ["pl-rizoto", "Chicken risotto with cheese", "Kuřecí rizoto se sýrem", 150, 8, 19, 4.5, 0.8, 1, 0.7, 350, "MDk"],
+  ["pl-cocka", "Lentils with fried egg and pickle", "Čočka na kyselo s vejcem", 126, 7.8, 13.4, 4.8, 4.5, 1.5, 0.8, 410, "pEk"],
+  ["pl-halusky", "Bryndza dumplings (halušky)", "Brynzové halušky", 200, 7, 25, 8, 1.2, 1, 1.3, 350, "MDk"],
+  ["pl-carbonara", "Pasta carbonara", "Těstoviny carbonara", 190, 8, 22, 8, 1.2, 1, 0.9, 350, "MDEk"],
+  ["pl-zapekane", "Baked pasta with ham and cheese", "Zapečené těstoviny se šunkou", 170, 8, 18, 7.5, 1, 1.5, 1, 350, "MDEk"],
+  ["pl-buchticky", "Sweet buns with vanilla custard", "Buchtičky se šodó", 244, 6.3, 39, 7.1, 1, 18, 0.3, 350, "sDE"],
+  ["pl-knedliky", "Fruit dumplings with quark and butter", "Ovocné knedlíky s tvarohem a máslem", 220, 6, 36, 6, 1.5, 14, 0.2, 350, "sDE"],
+  ["pl-gulasovka", "Goulash soup", "Gulášová polévka", 70, 4, 6, 3.5, 0.8, 1.5, 0.9, 300, "Mk", 1],
+  ["pl-cesnecka", "Garlic soup with croutons and cheese", "Česnečka s krutony a sýrem", 60, 2, 6.5, 3, 0.6, 0.5, 0.8, 300, "Dk", 1],
+  ["pl-kulajda", "Kulajda (dill and mushroom soup with egg)", "Kulajda s vejcem", 75, 2.5, 5, 5, 0.6, 1.5, 0.7, 300, "DEk", 1],
+  ["pl-hrachovka", "Pea soup", "Hrachová polévka", 80, 4.5, 11, 2, 3, 1, 0.7, 300, "pk", 1],
+  ["pl-zelnacka", "Sauerkraut soup with sausage", "Zelňačka s klobásou", 60, 3, 5, 3, 1.5, 1.5, 1, 300, "Mk", 1]
+];
+const r10 = g => Math.round(g / 10) * 10;
+for (const [id, en, cs, kcal, p, c, f, fib, sug, salt, g, kind, soup] of PLATES) {
+  RAW.push([id, en, cs, kcal, p, c, f, fib, sug, salt, soup
+    ? [[r10(g * .7), "small bowl", "malý talíř"], [g, "1 bowl", "1 talíř", 1], [r10(g * 1.4), "large bowl", "velký talíř"]]
+    : [[r10(g * .75), "small portion", "malá porce"], [g, "1 portion", "1 porce", 1], [r10(g * 1.25), "large portion", "velká porce"]]]);
+  KIND[id] = kind;
+}
+
 export const FOODS = RAW.map(([id, en, cs, kcal, p, c, f, fib, sug, salt, portions]) => ({
   id: "b:" + id, en, cs, per: { kcal, p, c, f, fib, sug, salt }, kind: KIND[id] ?? "",
-  portions: portions.map(([g, pe, pc]) => ({ g, en: pe, cs: pc }))
+  portions: portions.map(([g, pe, pc]) => ({ g, en: pe, cs: pc })),
+  // The portion picked first when it isn't the first one listed (plates list small, usual, large).
+  g: portions.find(x => x[3])?.[0] ?? null
 }));
 
 // Accent-insensitive matching, so "knedlik" finds "knedlík".

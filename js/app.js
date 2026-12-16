@@ -3,7 +3,7 @@ import { FOODS, norm, DIETS, fits, isFV, fvKind, IDEAS, ideaFits } from "./foods
 import * as S from "./store.js";
 import { startScan, lookupOFF, searchOFF, validEAN } from "./scan.js";
 
-const VERSION = "1.12.0";
+const VERSION = "1.13.0";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -172,7 +172,7 @@ const toggleFav = item => {
   if (i >= 0) f.splice(i, 1); else f.unshift({ ref: item.ref, name: item.name, sub: item.sub || "", per: item.per, portions: item.portions || [], g: item.g || 100 });
   S.set("favs", f);
 };
-const foodItem = f => ({ ref: f.id, name: getLang() === "cs" ? f.cs : f.en, sub: "", per: f.per, portions: f.portions.map(p => ({ g: p.g, label: getLang() === "cs" ? p.cs : p.en })) });
+const foodItem = f => ({ ref: f.id, ...(f.g ? { g: f.g } : {}), name: getLang() === "cs" ? f.cs : f.en, sub: "", per: f.per, portions: f.portions.map(p => ({ g: p.g, label: getLang() === "cs" ? p.cs : p.en })) });
 // Search words without Czech endings (and an English plural s), so "jogurty" finds "jogurt".
 const searchWords = text => norm(text).split(/[\s,]+/).filter(Boolean).map(w => {
   const st = w.replace(/(oveho|ovemu|ovych|ovymi|ovou|ovy|ova|ove|eho|emu|ych|ymi|ich|imi|ou|y|a|e|i|o|u|s)$/, "");
@@ -361,7 +361,7 @@ function targetFields(src, track, diet = ST.diet) {
   const n = tracked(track, diet);
   return `<div class="tg"><label class="fld"><span>${t("kcalRest")}</span><div class="inp"><input data-tk="rest" type="number" inputmode="numeric" value="${src.kcal.rest}"><em>kcal</em></div></label>
     <label class="fld"><span>${t("kcalTrain")}</span><div class="inp"><input data-tk="train" type="number" inputmode="numeric" value="${src.kcal.train}"><em>kcal</em></div></label>
-    ${n.map(k => `<label class="fld"><span>${t(NUTS.find(x => x[0] === k)[1])}</span><div class="inp"><input data-tn="${k}" type="number" inputmode="decimal" value="${src.tg[k]}"><em>g</em></div></label>`).join("")}</div>`;
+    ${n.map(k => `<label class="fld"><span>${t(NUTS.find(x => x[0] === k)[1])}</span><div class="inp"><input data-tn="${k}" type="text" inputmode="decimal" autocomplete="off" value="${src.tg[k]}"><em>g</em></div></label>`).join("")}</div>`;
 }
 function readTargets(root, dst) {
   root.querySelectorAll("[data-tk]").forEach(i => { const v = num(i.value, 500, 15000, NaN); if (Number.isFinite(v)) dst.kcal[i.dataset.tk] = Math.round(v); });
@@ -543,7 +543,7 @@ function openAmount(item, opts = {}) {
     ${item.sub ? `<p class="sub" style="margin:-8px 0 0">${esc(item.sub)}</p>` : ""}
     <div class="big"><b id="a-k">0</b><span>kcal</span></div>
     ${item.portions?.length ? `<div class="pills">${item.portions.map(p => `<button class="pill" data-pg="${p.g}">${esc(p.label)} · ${fmt(p.g)} g</button>`).join("")}</div>` : ""}
-    <div class="row2"><label class="fld" style="flex:1"><span>${t("gramsLabel")}</span><div class="inp"><input id="a-g" type="number" inputmode="decimal" min="0" max="${MAX_G}" value="${g}"><em>g</em></div></label></div>
+    <div class="row2"><label class="fld" style="flex:1"><span>${t("gramsLabel")}</span><div class="inp"><input id="a-g" type="text" inputmode="decimal" autocomplete="off" min="0" max="${MAX_G}" value="${g}"><em>g</em></div></label></div>
     <input id="a-r" type="range" min="0" max="${maxG}" step="1" value="${g}" aria-label="${t("gramsLabel")}">
     ${n.length ? `<div class="mini" id="a-n"></div>` : ""}
     ${pick ? "" : `<div class="fld"><span>${t("meal")}</span><div class="pills">${["b", "l", "d", "s"].map(m => `<button class="pill" data-m="${m}" aria-pressed="${m === meal}">${t("meal_" + m)}</button>`).join("")}</div></div>`}
@@ -755,7 +755,7 @@ function openQuick(e, pre) {
   let meal = e?.meal || mealNow();
   const sh = openSheet(t("quickT"), `
     <label class="fld"><span>${t("kcal")}</span><div class="inp"><input id="q-k" type="number" inputmode="numeric" value="${has ? Math.round(e.n.kcal || 0) : ""}" placeholder="0"><em>kcal</em></div></label>
-    ${n.length ? `<div class="fields">${n.map(k => `<label class="fld"><span>${t(NUTS.find(x => x[0] === k)[1])}</span><div class="inp"><input data-qn="${k}" type="number" inputmode="decimal" value="${has && e.n[k] != null ? Math.round(e.n[k]) : ""}" placeholder="0"><em>g</em></div></label>`).join("")}</div>` : ""}
+    ${n.length ? `<div class="fields">${n.map(k => `<label class="fld"><span>${t(NUTS.find(x => x[0] === k)[1])}</span><div class="inp"><input data-qn="${k}" type="text" inputmode="decimal" autocomplete="off" value="${has && e.n[k] != null ? String(Math.round(e.n[k] * 10) / 10).replace(".", getLang() === "cs" ? "," : ".") : ""}" placeholder="0"><em>g</em></div></label>`).join("")}</div>` : ""}
     <label class="fld"><span>${t("quickName")}</span><div class="inp"><input id="q-n" type="text" maxlength="120" value="${has ? esc(e.name) : ""}" placeholder="${t("quickNamePh")}"></div></label>
     <div class="fld"><span>${t("meal")}</span><div class="pills">${["b", "l", "d", "s"].map(m => `<button class="pill" data-m="${m}" aria-pressed="${m === meal}">${t("meal_" + m)}</button>`).join("")}</div></div>`,
     isE ? `<div class="row2"><button class="btn ghost small" id="q-del" style="flex:none">${t("del")}</button><button class="btn" id="q-ok">${t("save")}</button></div>` : `<button class="btn" id="q-ok">${t("add")}</button>`);
@@ -840,8 +840,8 @@ function openProductForm(pre = {}, unknown = false) {
     <label class="fld"><span>${t("prodName")}</span><div class="inp"><input id="pf-n" type="text" maxlength="120" value="${esc(pre.name || "")}"></div></label>
     <label class="fld"><span>${t("brand")}</span><div class="inp"><input id="pf-b" type="text" maxlength="80" value="${esc(pre.brand || "")}"></div></label>
     <div class="grp">${t("per100")}</div>
-    <div class="nutgrid">${fields.map(([k, u]) => `<label class="fld"><span>${lab(k)}${k === "kcal" ? " *" : ""}</span><div class="inp"><input data-pf="${k}" type="number" inputmode="decimal" placeholder="0"><em>${u}</em></div></label>`).join("")}</div>
-    <label class="fld"><span>${t("serving")}</span><div class="inp"><input id="pf-s" type="number" inputmode="decimal" placeholder="${t("servingPh")}"><em>g</em></div></label>
+    <div class="nutgrid">${fields.map(([k, u]) => `<label class="fld"><span>${lab(k)}${k === "kcal" ? " *" : ""}</span><div class="inp"><input data-pf="${k}" type="text" inputmode="decimal" autocomplete="off" placeholder="0"><em>${u}</em></div></label>`).join("")}</div>
+    <label class="fld"><span>${t("serving")}</span><div class="inp"><input id="pf-s" type="text" inputmode="decimal" autocomplete="off" placeholder="${t("servingPh")}"><em>g</em></div></label>
     ${pre.code ? `<p class="small">EAN ${esc(pre.code)}</p>` : ""}`, `<button class="btn" id="pf-ok">${t("saveFood")}</button>`);
   setTimeout(() => sh.querySelector(pre.name ? '[data-pf="kcal"]' : "#pf-n").focus(), 320);
   sh.querySelector("#pf-ok").onclick = () => {
@@ -888,7 +888,7 @@ const volFrom = v => ST.units === "uk" ? v * PINT : ST.units === "us" ? v * FLOZ
 // Weight and height boxes: one box in kg, cm and US pounds; two for stone + pounds and feet + inches.
 // readU gives kg or cm, or null when the boxes are empty or untouched (so nothing shifts by rounding).
 function uIn(kind, key, v, ph = "") {
-  const bx = (part, val, u) => `<div class="inp"><input data-u="${key}" data-up="${part}" type="number" inputmode="decimal" step="${part === "kg" || part === "lb" && ST.units === "us" ? 0.1 : 1}" value="${val}" ${ph && part !== "st" && part !== "ft" ? `placeholder="${esc(ph)}"` : ""} aria-label="${esc(t(kind === "w" ? "weight" : "height"))} ${u}"><em>${u}</em></div>`;
+  const bx = (part, val, u) => `<div class="inp"><input data-u="${key}" data-up="${part}" type="text" inputmode="decimal" autocomplete="off" step="${part === "kg" || part === "lb" && ST.units === "us" ? 0.1 : 1}" value="${val}" ${ph && part !== "st" && part !== "ft" ? `placeholder="${esc(ph)}"` : ""} aria-label="${esc(t(kind === "w" ? "weight" : "height"))} ${u}"><em>${u}</em></div>`;
   const has = v != null && Number.isFinite(v);
   if (kind === "w") {
     if (ST.units === "us") return bx("lb", has ? Math.round(v / LB * 10) / 10 : "", "lb");
@@ -964,7 +964,7 @@ function openDrinks() {
   const sh = openSheet(t("drinksT"), `
     <div class="dgrid">${DRINKS.map(x => `<button class="dk" data-dk="${x.k}" aria-pressed="${x.k === k}"><span>${x.ic}</span>${esc(drinkName(x.k))}</button>`).join("")}</div>
     <div class="fld"><span>${t("howMuch")}</span><div class="pills">${DPILLS().map(v => `<button class="pill" data-ml="${v}">${fmtV(v)}</button>`).join("")}</div></div>
-    <div class="inp"><input id="d-ml" type="number" inputmode="decimal" min="0" step="${imp() ? 0.5 : 1}" aria-label="${imp() ? "fl oz" : "ml"}"><em>${imp() ? "fl oz" : "ml"}</em></div>
+    <div class="inp"><input id="d-ml" type="text" inputmode="decimal" autocomplete="off" min="0" step="${imp() ? 0.5 : 1}" aria-label="${imp() ? "fl oz" : "ml"}"><em>${imp() ? "fl oz" : "ml"}</em></div>
     <p class="small" id="d-note" style="margin:0"></p>
     <div id="d-list"></div>`, `<button class="btn" id="d-ok">${t("add")}</button>`);
   const inp = sh.querySelector("#d-ml");
@@ -1153,7 +1153,7 @@ function openRecipe(D) {
     sh.querySelector("#r-sum").textContent = t("recipeSum", { k: fmt(k), p: fmt(k / D.portions), g: fmt(tot / D.portions) });
   };
   const drawL = () => {
-    list.innerHTML = D.parts.map((p, i) => `<div class="ingr"><span class="nm"><span>${esc(p.name)}</span><small>${fmt((p.per.kcal || 0) * p.g / 100)} kcal</small></span><div class="inp"><input data-ig="${i}" type="number" inputmode="decimal" min="0" max="${MAX_G}" value="${p.g}" aria-label="${t("gramsLabel")}"><em>g</em></div><button class="icon sm" data-ix="${i}" aria-label="${t("del")}">${IC.x}</button></div>`).join("");
+    list.innerHTML = D.parts.map((p, i) => `<div class="ingr"><span class="nm"><span>${esc(p.name)}</span><small>${fmt((p.per.kcal || 0) * p.g / 100)} kcal</small></span><div class="inp"><input data-ig="${i}" type="text" inputmode="decimal" autocomplete="off" min="0" max="${MAX_G}" value="${p.g}" aria-label="${t("gramsLabel")}"><em>g</em></div><button class="icon sm" data-ix="${i}" aria-label="${t("del")}">${IC.x}</button></div>`).join("");
     list.querySelectorAll("[data-ig]").forEach(inp => inp.oninput = () => { const p = D.parts[+inp.dataset.ig]; p.g = num(inp.value, 0, MAX_G, 0); inp.closest(".ingr").querySelector("small").textContent = fmt((p.per.kcal || 0) * p.g / 100) + " kcal"; sum(); });
     list.querySelectorAll("[data-ix]").forEach(b => b.onclick = () => { D.parts.splice(+b.dataset.ix, 1); drawL(); });
     sum();
@@ -1346,7 +1346,7 @@ function openSettings() {
     <div class="setgrp"><h3>${t("units")}</h3><div class="seg wide" role="group" aria-label="${t("units")}">${UNITS.map(u => `<button data-un="${u}" aria-pressed="${ST.units === u}">${t("u_" + u)}</button>`).join("")}</div><p class="small" style="margin:0">${t("u_" + ST.units + "_d")}</p></div>
     <div class="setgrp"><h3>${t("tracking")}</h3><div class="pills">${["kcal", "protein", "macros", "all"].map(v => `<button class="pill" data-tr="${v}" aria-pressed="${ST.track === v}">${t("trk_" + v)}</button>`).join("")}</div></div>
     <div class="setgrp"><h3>${t("water")}</h3><div class="pills">${["auto", "custom", "off"].map(v => `<button class="pill" data-wm="${v}" aria-pressed="${ST.waterMode === v}">${v === "auto" ? `${t("wAuto")} · <span id="w-auto"></span>` : t("w_" + v)}</button>`).join("")}</div>
-      <label class="fld ${ST.waterMode === "custom" ? "" : "hide"}" id="w-cust"><span>${t("wGoal")}</span><div class="inp"><input id="w-goal" type="number" inputmode="decimal" step="${ST.units === "us" ? 1 : 0.1}" value="${volIn(ST.water)}"><em>${volU()}</em></div></label>
+      <label class="fld ${ST.waterMode === "custom" ? "" : "hide"}" id="w-cust"><span>${t("wGoal")}</span><div class="inp"><input id="w-goal" type="text" inputmode="decimal" autocomplete="off" step="${ST.units === "us" ? 1 : 0.1}" value="${volIn(ST.water)}"><em>${volU()}</em></div></label>
       <p class="small" style="margin:0" id="w-note"></p></div>
     <div class="setgrp" id="remg"><h3>${t("remT")}</h3><div class="remb" style="display:grid;gap:10px">${remHTML()}</div></div>
     <div class="setgrp" id="eat"><h3>${t("eatStyle")}</h3><div class="pills">${DIETS.map(v => `<button class="pill" data-diet="${v}" aria-pressed="${ST.diet === v}">${t("diet_" + v)}</button>`).join("")}</div>${emphHTML(ST.emph)}</div>
