@@ -3,7 +3,7 @@ import { FOODS, norm, DIETS, fits, isFV, fvKind, IDEAS, ideaFits } from "./foods
 import * as S from "./store.js";
 import { startScan, lookupOFF, searchOFF, validEAN } from "./scan.js";
 
-const VERSION = "1.15.0";
+const VERSION = "1.15.1";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -91,7 +91,9 @@ function cleanST(raw) {
       return { k: x.k, on: typeof r.on === "boolean" ? r.on : x.on, t: typeof r.t === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(r.t) ? r.t : x.t, ...(x.k === "kg" ? { d: Number.isInteger(r.d) && r.d >= 0 && r.d <= 6 ? r.d : x.d } : {}) }; }) },
     waterMode: oneOf(s.waterMode, ["auto", "custom", "off"], s.water === 0 ? "off" : "auto"), water: r50(num(s.water, 500, 6000, D.water)) || D.water, adj: r10(num(s.adj, -800, 800, 0)), snooze: typeof s.snooze === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.snooze) ? s.snooze : null,
     units: oneOf(s.units, UNITS, s.onboarded ? "metric" : guessUnits()),
-    theme: oneOf(s.theme, THEMES, "auto")
+    theme: oneOf(s.theme, THEMES, "auto"),
+    // Recipes from Panev: the "Paste from Panev" button. Off until a recipe from Panev arrives, or switched on here.
+    panev: typeof s.panev === "boolean" ? s.panev : !!S.get("panevSeen")
   };
   for (const n of Object.keys(D.tg)) out.tg[n] = num(tg[n], 0, 2000, D.tg[n]);
   if (out.emph.includes("fv")) out.emph = out.emph.filter(v => v !== "fruit" && v !== "veg");
@@ -686,7 +688,7 @@ function openIdeas(slot = mealNow(), round = 0) {
 /* search */
 function openSearch(opts = {}) {
   const pick = opts.pick;
-  const sh = openSheet(pick ? t("pickIngr") : t("search"), `<div class="inp"><input id="q" type="search" placeholder="${t("searchPh")}" autocomplete="off" enterkeyhint="search"></div>${!pick && (isIOS || S.get("panevSeen")) ? `<button class="btn ghost small pvp" id="pv-paste">${IC.copy} ${t("panevPaste")}</button>` : ""}<div id="res" class="list"></div>${pick ? "" : `<div class="row2 wrap"><button class="btn ghost small" id="mk">${IC.plus} ${t("createFood")}</button><button class="btn ghost small" id="mkr">${IC.book} ${t("newRecipe")}</button></div>`}`);
+  const sh = openSheet(pick ? t("pickIngr") : t("search"), `<div class="inp"><input id="q" type="search" placeholder="${t("searchPh")}" autocomplete="off" enterkeyhint="search"></div>${!pick && ST.panev && !isAndroid ? `<button class="btn ghost small pvp" id="pv-paste">${IC.copy} ${t("panevPaste")}</button>` : ""}<div id="res" class="list"></div>${pick ? "" : `<div class="row2 wrap"><button class="btn ghost small" id="mk">${IC.plus} ${t("createFood")}</button><button class="btn ghost small" id="mkr">${IC.book} ${t("newRecipe")}</button></div>`}`);
   const q = sh.querySelector("#q"), res = sh.querySelector("#res");
   const row = (it, i) => `<button class="li" data-i="${i}"><span class="nm"><span>${esc(it.name)}</span><small>${esc([it.sub, it.ref?.startsWith("r:") ? t("recipePortion", { n: fmt(it.per.kcal * it.g / 100) }) : fmt(it.per.kcal) + " kcal / 100 g"].filter(Boolean).join(" · "))}</small></span><span class="plus">+</span></button>`;
   let items = [];
@@ -1383,6 +1385,7 @@ function openSettings() {
       <div class="tg"><label class="fld"><span>${t("ttype")}</span>${sel("s-type", ["gym", "cardio", "mixed", "sport"], b.type, v => t("type_" + v))}</label>
       <label class="fld"><span>${t("tdur")}</span>${sel("s-dur", [30, 45, 60, 90], b.dur, v => v + " " + t("min"))}</label></div></div>
     ${standalone() ? "" : `<div class="setgrp"><h3>${t("installAgain")}</h3><div class="guide" id="guide"></div>${installEvt ? `<button class="btn ras small" id="inst">${t("installNow")}</button>` : ""}</div>`}
+    <div class="setgrp"><h3>Panev</h3><div class="offrow"><button class="tgl" id="s-pv" role="switch" aria-checked="${ST.panev}" aria-labelledby="s-pvl"><i></i></button><span><b id="s-pvl">${t("panevSet")}</b><small>${t(isAndroid ? "panevSetA" : "panevSetS")}</small></span></div></div>
     <div class="setgrp"><h3>${t("data")}</h3><p class="small">${t("privacy")}</p>
       <button class="btn ghost small" id="exp">${t("exportD")}</button>
       <label class="btn ghost small" style="cursor:pointer">${t("importD")}<input id="imp" type="file" accept="application/json,.json" class="hide"></label>
@@ -1426,6 +1429,7 @@ function openSettings() {
   sh.querySelectorAll("[data-sx]").forEach(x => x.onclick = () => { readAll(); ST.body.sex = x.dataset.sx; sh.querySelectorAll("[data-sx]").forEach(y => y.setAttribute("aria-pressed", y === x)); live(); });
   const w0 = ST.body.weight;
   sh.querySelector("#s-ok").onclick = () => { readAll(); readW(); if (ST.body.weight !== w0) logWeight(ST.body.weight); saveST(); closeSheet(); renderMain(); };
+  sh.querySelector("#s-pv").onclick = e => { ST.panev = !ST.panev; e.currentTarget.setAttribute("aria-checked", ST.panev); saveST(); };
   const inst = sh.querySelector("#inst"); if (inst) inst.onclick = () => { installEvt.prompt(); installEvt = null; };
   if (sh.querySelector("#guide")) { mountGuide(sh); sheetCleanup = () => clearInterval(guideTimer); }
   sh.querySelector("#exp").onclick = () => download(backupBlob(), `sousto-${S.dayKey(new Date())}.json`);
@@ -1475,7 +1479,8 @@ async function readRecipeLink(text) {
   } catch (_) { return null; }
 }
 // "Paste from Panev": on iPhone the home-screen apps can't hand a link to each other, so Panev copies it and this
-// button reads it from the clipboard (iOS asks once with its own Paste bubble). Shown on iPhone, or once Panev was used.
+// button reads it from the clipboard (iOS asks with its own Paste bubble). It turns on by itself with the first recipe
+// from Panev (or in Settings), so people who don't use Panev never see it. Not on Android: there the link opens Sousto.
 async function pasteFromPanev() {
   let txt = "";
   try { txt = await navigator.clipboard.readText(); } catch (_) { return toast(t("panevNoClip")); }
@@ -1486,7 +1491,7 @@ async function pasteFromPanev() {
 }
 // With the portion's weight it's an ordinary food (per 100 g, grams can change); without it, the numbers as they are.
 function openPanev(r) {
-  if (!S.get("panevSeen")) S.set("panevSeen", 1);
+  if (!ST.panev) { ST.panev = true; saveST(); }
   if (!r.g) return openQuick(null, { name: r.name, n: r.one });
   const per = {}; for (const k of NK) per[k] = r.one[k] == null ? null : r.one[k] / r.g * 100;
   openAmount({ ref: "pv:" + norm(r.name), name: r.name, sub: "Panev", per, fvp: r.fvp, g: r.g,
