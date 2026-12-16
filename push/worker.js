@@ -6,6 +6,10 @@
 //   subs(id, endpoint, p256dh, auth, lang, tz, updated)   one row per phone
 //   slots(sub, tz, min, dow, k)                           one row per reminder: local minute of the day, weekday (-1 = every day)
 // Secrets: VAPID_PRIVATE (JWK JSON of the P-256 key), VAPID_PUBLIC (base64url, also in the app).
+//
+// Also: /off passes a product someone typed in from a label on to Open Food Facts, so everyone can find it.
+// It never overwrites a product Open Food Facts already has nutrition for. Secrets: OFF_USER, OFF_PASS
+// (the Sousto account at Open Food Facts). Table off_sent(day, who, n) caps how many go out a day.
 
 const ORIGINS = ["https://sousto.hrot.org", "http://localhost:8766"];
 const PUSH_HOSTS = /(^|\.)(push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/;
@@ -29,7 +33,7 @@ async function vapidHeader(env, endpoint) {
   const exp = now + 12 * 3600;
   const body = b64u.enc(te.encode(JSON.stringify({ typ: "JWT", alg: "ES256" }))) + "." + b64u.enc(te.encode(JSON.stringify({ aud, exp, sub: SUBJECT })));
   const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, signKey, te.encode(body));
-  const h = `vapid t=${body}.${b64u.enc(sig)}, k=${env.VAPID_PUBLIC}`;
+  const h = "vapid t=" + body + "." + b64u.enc(sig) + ", k=" + env.VAPID_PUBLIC;
   jwtCache.set(aud, { h, exp });
   return h;
 }
@@ -77,6 +81,55 @@ function cleanSub(sub) {
 const json = (o, status, origin) => new Response(JSON.stringify(o), { status, headers: { "Content-Type": "application/json", ...cors(origin) } });
 const cors = origin => ORIGINS.includes(origin) ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Max-Age": "86400", Vary: "Origin" } : {};
 
+
+/* ---------- a product from a label, on to Open Food Facts ---------- */
+const OFF_DEFAULT = "https://world.openfoodfacts.org";
+const UA = "Sousto/1.14 (https://sousto.hrot.org)";
+const PER_DAY = 30, ALL_PER_DAY = 400;
+function eanOk(code) {
+  if (!/^(\d{8}|\d{12,14})$/.test(code)) return false;
+  const d = [...code].map(Number), check = d.pop();
+  const sum = d.reverse().reduce((a, x, i) => a + x * (i % 2 ? 1 : 3), 0);
+  return (10 - sum % 10) % 10 === check;
+}
+const numIn = (v, max) => v == null || v === "" ? null : (Number.isFinite(+v) && +v >= 0 && +v <= max ? Math.round(+v * 100) / 100 : NaN);
+function cleanOff(b) {
+  const code = String(b?.code ?? ""), name = String(b?.name ?? "").replace(/\s+/g, " ").trim(), brand = String(b?.brand ?? "").replace(/\s+/g, " ").trim();
+  if (!eanOk(code) || name.length < 2 || name.length > 120 || brand.length > 80) return null;
+  const per = b?.per || {}, n = { kcal: numIn(per.kcal, 900), p: numIn(per.p, 100), c: numIn(per.c, 100), f: numIn(per.f, 100), fib: numIn(per.fib, 100), sug: numIn(per.sug, 100), salt: numIn(per.salt, 100) };
+  if (Object.values(n).some(Number.isNaN) || n.kcal == null) return null;
+  // A label that can't be right: more than 100 g of nutrients in 100 g, more sugar than carbs,
+  // or calories far from what the macros add up to.
+  if ((n.p || 0) + (n.c || 0) + (n.f || 0) + (n.fib || 0) > 102 || (n.sug != null && n.c != null && n.sug > n.c + 0.5)) return null;
+  if (n.p != null && n.c != null && n.f != null) { const est = 4 * n.p + 4 * n.c + 9 * n.f + 2 * (n.fib || 0); if (Math.abs(est - n.kcal) > Math.max(40, n.kcal * 0.35)) return null; }
+  const serving = numIn(b?.serving, 5000);
+  return { code, name, brand, n, serving: Number.isNaN(serving) ? null : serving, lang: b?.lang === "cs" ? "cs" : "en" };
+}
+async function sendOff(env, req, b, origin) {
+  if (!env.OFF_USER || !env.OFF_PASS) return json({ error: "off-not-set-up" }, 503, origin);
+  const p = cleanOff(b); if (!p) return json({ error: "product" }, 400, origin);
+  // Caps: a phone (by address) and everyone together, per day.
+  const day = new Date().toISOString().slice(0, 10), who = await sha(req.headers.get("CF-Connecting-IP") || "?");
+  const used = await env.DB.prepare("SELECT COALESCE(SUM(CASE WHEN who = ? THEN n END), 0) AS mine, COALESCE(SUM(n), 0) AS total FROM off_sent WHERE day = ?").bind(who, day).first();
+  if (used.mine >= PER_DAY || used.total >= ALL_PER_DAY) return json({ error: "limit" }, 429, origin);
+  // Never overwrite: only products Open Food Facts doesn't know or has no nutrition for.
+  const have = await fetch((env.OFF_HOST || OFF_DEFAULT) + "/api/v2/product/" + p.code + ".json?fields=product_name,brands,nutriments", { headers: { "User-Agent": UA } }).then(r => r.ok ? r.json() : null).catch(() => null);
+  if (have?.status === 1 && have.product?.nutriments?.["energy-kcal_100g"] != null) return json({ ok: true, known: true }, 200, origin);
+  const f = new URLSearchParams({ code: p.code, user_id: env.OFF_USER, password: env.OFF_PASS, lc: p.lang, lang: p.lang,
+    nutrition_data_per: "100g", comment: " Sousto: nutrition typed in from the label by a user" });
+  // A product it knows only by name keeps the name and brand it has.
+  if (!(have?.status === 1 && have.product?.product_name)) f.set("product_name", p.name);
+  if (p.brand && !(have?.status === 1 && have.product?.brands)) f.set("brands", p.brand);
+  if (p.serving) f.set("serving_size", p.serving + " g");
+  const NID = { kcal: ["energy-kcal", "kcal"], p: ["proteins", "g"], c: ["carbohydrates", "g"], f: ["fat", "g"], fib: ["fiber", "g"], sug: ["sugars", "g"], salt: ["salt", "g"] };
+  for (const [k, [id, unit]] of Object.entries(NID)) if (p.n[k] != null) { f.set("nutriment_" + id, String(p.n[k])); f.set("nutriment_" + id + "_unit", unit); }
+  const r = await fetch((env.OFF_HOST || OFF_DEFAULT) + "/cgi/product_jqm2.pl", { method: "POST", body: f, headers: { "User-Agent": UA } });
+  const out = await r.json().catch(() => null);
+  if (!r.ok || out?.status !== 1) return json({ error: "off", status: r.status, said: String(out?.status_verbose || "").slice(0, 120) }, 502, origin);
+  await env.DB.prepare("INSERT INTO off_sent (day, who, n) VALUES (?, ?, 1) ON CONFLICT(day, who) DO UPDATE SET n = n + 1").bind(day, who).run();
+  return json({ ok: true }, 200, origin);
+}
+
 async function handle(req, env) {
   const origin = req.headers.get("Origin") || "", url = new URL(req.url);
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin) });
@@ -85,6 +138,7 @@ async function handle(req, env) {
   if (!ORIGINS.includes(origin)) return json({ error: "origin" }, 403, origin);
   if (+(req.headers.get("Content-Length") || 0) > 8000) return json({ error: "size" }, 413, origin);
   let b; try { b = await req.json(); } catch (_) { return json({ error: "json" }, 400, origin); }
+  if (url.pathname === "/off") return sendOff(env, req, b, origin);
   const sub = cleanSub(b?.sub); if (!sub) return json({ error: "sub" }, 400, origin);
   const id = await sha(sub.endpoint);
 

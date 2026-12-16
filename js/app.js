@@ -3,7 +3,7 @@ import { FOODS, norm, DIETS, fits, isFV, fvKind, IDEAS, ideaFits } from "./foods
 import * as S from "./store.js";
 import { startScan, lookupOFF, searchOFF, validEAN } from "./scan.js";
 
-const VERSION = "1.13.0";
+const VERSION = "1.14.0";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -842,7 +842,9 @@ function openProductForm(pre = {}, unknown = false) {
     <div class="grp">${t("per100")}</div>
     <div class="nutgrid">${fields.map(([k, u]) => `<label class="fld"><span>${lab(k)}${k === "kcal" ? " *" : ""}</span><div class="inp"><input data-pf="${k}" type="text" inputmode="decimal" autocomplete="off" placeholder="0"><em>${u}</em></div></label>`).join("")}</div>
     <label class="fld"><span>${t("serving")}</span><div class="inp"><input id="pf-s" type="text" inputmode="decimal" autocomplete="off" placeholder="${t("servingPh")}"><em>g</em></div></label>
-    ${pre.code ? `<p class="small">EAN ${esc(pre.code)}</p>` : ""}`, `<button class="btn" id="pf-ok">${t("saveFood")}</button>`);
+    ${pre.code ? `<p class="small">EAN ${esc(pre.code)}</p>` : ""}
+    ${pre.code && validEAN(pre.code) ? `<div class="offrow"><button class="tgl" id="pf-off" role="switch" aria-checked="true" aria-labelledby="pf-offl"><i></i></button><span><b id="pf-offl">${t("offShare")}</b><small>${t("offShareS")}</small></span></div>` : ""}`, `<button class="btn" id="pf-ok">${t("saveFood")}</button>`);
+  const tg = sh.querySelector("#pf-off"); if (tg) tg.onclick = () => tg.setAttribute("aria-checked", tg.getAttribute("aria-checked") !== "true");
   setTimeout(() => sh.querySelector(pre.name ? '[data-pf="kcal"]' : "#pf-n").focus(), 320);
   sh.querySelector("#pf-ok").onclick = () => {
     const name = sh.querySelector("#pf-n").value.trim().slice(0, 120), kEl = sh.querySelector('[data-pf="kcal"]');
@@ -852,9 +854,29 @@ function openProductForm(pre = {}, unknown = false) {
     const per = {};
     sh.querySelectorAll("[data-pf]").forEach(i => { per[i.dataset.pf] = i.value === "" ? null : num(i.value, 0, i.dataset.pf === "kcal" ? 1000 : 100, null); });
     const p = { code: pre.code || "u:" + uid(), src: "user", name, brand: sh.querySelector("#pf-b").value.trim().slice(0, 80), per, serving: num(sh.querySelector("#pf-s").value, 0, 5000, 0) || null };
+    if (tg?.getAttribute("aria-checked") === "true") p.off = "wait";
     saveProduct(p); openAmount(prodItem(p));
+    if (p.off) shareProduct(p.code, true);
   };
 }
+// Products typed in from a label go on to Open Food Facts through Sousto's small server, so anyone who scans
+// the same barcode finds them. Only the product itself goes: barcode, name, brand, nutrition, serving.
+// If it can't go now (offline, server busy), it's tried again the next time the app starts.
+async function shareProduct(code, loud) {
+  const p = products()[code]; if (!p || p.off !== "wait") return;
+  let done = null;
+  try {
+    const r = await fetch(PUSH_URL + "/off", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: p.code, name: p.name, brand: p.brand, lang: getLang(), per: p.per, serving: p.serving }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) done = j.known ? "known" : "sent";
+    else if (r.status === 400) done = "no"; // the server thinks the label can't be right: don't keep trying
+  } catch (_) {}
+  if (!done) return;
+  const all = S.get("products", {}); if (all[code]) { all[code].off = done; S.set("products", all); }
+  if (loud && done === "sent") setTimeout(() => toast(t("offSent")), 900);
+}
+const shareWaiting = () => Object.values(products()).filter(p => p.off === "wait").slice(0, 5).forEach(p => shareProduct(p.code));
 
 /* ---------- small helpers for the extras ---------- */
 // Czech has three plural forms (1 den, 2 dny, 5 dní); keys end in _1, _2 and _5.
@@ -1479,6 +1501,7 @@ addEventListener("hashchange", recipeFromHash);
   ST = loadST(); applyTheme();
   setLang(ST.lang || detectLang());
   render();
+  setTimeout(shareWaiting, 5000);
   // Intro: "sous t" rises, the last o is drawn as the ring and bitten, then the app shows.
   const sp = document.getElementById("splash");
   if (sp) {
