@@ -10,6 +10,11 @@
 // Also: /off passes a product someone typed in from a label on to Open Food Facts, so everyone can find it.
 // It never overwrites a product Open Food Facts already has nutrition for. Secrets: OFF_USER, OFF_PASS
 // (the Sousto account at Open Food Facts). Table off_sent(day, who, n) caps how many go out a day.
+//
+// And: Sousto's own shared foods. POST /food saves a food someone typed in (with or without a barcode)
+// so everyone finds it; GET /foods?q=... searches them, GET /foods?code=... looks up a barcode.
+// Table foods; food_sent(day, who, n) caps how many one address adds a day. A bad entry is hidden by
+// setting hidden = 1 (D1 console), it then never shows again and the same name can't be added again.
 
 const ORIGINS = ["https://sousto.hrot.org", "http://localhost:8766"];
 const PUSH_HOSTS = /(^|\.)(push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/;
@@ -79,12 +84,12 @@ function cleanSub(sub) {
   return { endpoint: ep, p256dh: k.p256dh, auth: k.auth };
 }
 const json = (o, status, origin) => new Response(JSON.stringify(o), { status, headers: { "Content-Type": "application/json", ...cors(origin) } });
-const cors = origin => ORIGINS.includes(origin) ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Max-Age": "86400", Vary: "Origin" } : {};
+const cors = origin => ORIGINS.includes(origin) ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Max-Age": "86400", Vary: "Origin" } : {};
 
 
 /* ---------- a product from a label, on to Open Food Facts ---------- */
 const OFF_DEFAULT = "https://world.openfoodfacts.org";
-const UA = "Sousto/1.14 (https://sousto.hrot.org)";
+const UA = "Sousto/1.16 (https://sousto.hrot.org)";
 const PER_DAY = 30, ALL_PER_DAY = 400;
 function eanOk(code) {
   if (!/^(\d{8}|\d{12,14})$/.test(code)) return false;
@@ -93,9 +98,9 @@ function eanOk(code) {
   return (10 - sum % 10) % 10 === check;
 }
 const numIn = (v, max) => v == null || v === "" ? null : (Number.isFinite(+v) && +v >= 0 && +v <= max ? Math.round(+v * 100) / 100 : NaN);
-function cleanOff(b) {
+function cleanOff(b, codeOptional) {
   const code = String(b?.code ?? ""), name = String(b?.name ?? "").replace(/\s+/g, " ").trim(), brand = String(b?.brand ?? "").replace(/\s+/g, " ").trim();
-  if (!eanOk(code) || name.length < 2 || name.length > 120 || brand.length > 80) return null;
+  if (!(eanOk(code) || (codeOptional && !code)) || name.length < 2 || name.length > 120 || brand.length > 80) return null;
   const per = b?.per || {}, n = { kcal: numIn(per.kcal, 900), p: numIn(per.p, 100), c: numIn(per.c, 100), f: numIn(per.f, 100), fib: numIn(per.fib, 100), sug: numIn(per.sug, 100), salt: numIn(per.salt, 100) };
   if (Object.values(n).some(Number.isNaN) || n.kcal == null) return null;
   // A label that can't be right: more than 100 g of nutrients in 100 g, more sugar than carbs,
@@ -108,13 +113,17 @@ function cleanOff(b) {
 async function sendOff(env, req, b, origin) {
   if (!env.OFF_USER || !env.OFF_PASS) return json({ error: "off-not-set-up" }, 503, origin);
   const p = cleanOff(b); if (!p) return json({ error: "product" }, 400, origin);
+  const r = await forwardOff(env, p, await sha(req.headers.get("CF-Connecting-IP") || "?"));
+  return json(r.error ? { error: r.error, status: r.status, said: r.said } : { ok: true, known: r.known || undefined }, r.error ? (r.error === "limit" ? 429 : 502) : 200, origin);
+}
+async function forwardOff(env, p, who) {
   // Caps: a phone (by address) and everyone together, per day.
-  const day = new Date().toISOString().slice(0, 10), who = await sha(req.headers.get("CF-Connecting-IP") || "?");
+  const day = new Date().toISOString().slice(0, 10);
   const used = await env.DB.prepare("SELECT COALESCE(SUM(CASE WHEN who = ? THEN n END), 0) AS mine, COALESCE(SUM(n), 0) AS total FROM off_sent WHERE day = ?").bind(who, day).first();
-  if (used.mine >= PER_DAY || used.total >= ALL_PER_DAY) return json({ error: "limit" }, 429, origin);
+  if (used.mine >= PER_DAY || used.total >= ALL_PER_DAY) return { error: "limit" };
   // Never overwrite: only products Open Food Facts doesn't know or has no nutrition for.
   const have = await fetch((env.OFF_HOST || OFF_DEFAULT) + "/api/v2/product/" + p.code + ".json?fields=product_name,brands,nutriments", { headers: { "User-Agent": UA } }).then(r => r.ok ? r.json() : null).catch(() => null);
-  if (have?.status === 1 && have.product?.nutriments?.["energy-kcal_100g"] != null) return json({ ok: true, known: true }, 200, origin);
+  if (have?.status === 1 && have.product?.nutriments?.["energy-kcal_100g"] != null) return { known: true };
   const f = new URLSearchParams({ code: p.code, user_id: env.OFF_USER, password: env.OFF_PASS, lc: p.lang, lang: p.lang,
     nutrition_data_per: "100g", comment: " Sousto: nutrition typed in from the label by a user" });
   // A product it knows only by name keeps the name and brand it has.
@@ -125,20 +134,67 @@ async function sendOff(env, req, b, origin) {
   for (const [k, [id, unit]] of Object.entries(NID)) if (p.n[k] != null) { f.set("nutriment_" + id, String(p.n[k])); f.set("nutriment_" + id + "_unit", unit); }
   const r = await fetch((env.OFF_HOST || OFF_DEFAULT) + "/cgi/product_jqm2.pl", { method: "POST", body: f, headers: { "User-Agent": UA } });
   const out = await r.json().catch(() => null);
-  if (!r.ok || out?.status !== 1) return json({ error: "off", status: r.status, said: String(out?.status_verbose || "").slice(0, 120) }, 502, origin);
+  if (!r.ok || out?.status !== 1) return { error: "off", status: r.status, said: String(out?.status_verbose || "").slice(0, 120) };
   await env.DB.prepare("INSERT INTO off_sent (day, who, n) VALUES (?, ?, 1) ON CONFLICT(day, who) DO UPDATE SET n = n + 1").bind(day, who).run();
-  return json({ ok: true }, 200, origin);
+  return { ok: true };
 }
 
-async function handle(req, env) {
+/* ---------- Sousto's shared foods ---------- */
+const ADD_PER_DAY = 60;
+const fold = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9%]+/g, " ").trim();
+// Czech endings off, so "karamelový" finds "Karamelová poleva" (the app's own search does the same).
+const stem = w => { const st = w.replace(/(oveho|ovemu|ovych|ovymi|ovou|ovy|ova|ove|eho|emu|ych|ymi|ich|imi|ou|y|a|e|i|o|u|s)$/, ""); return st.length >= 4 ? st : w; };
+const COLS = "id, code, name, brand, lang, kcal, p, c, f, fib, sug, salt, serving";
+const toFood = r => ({ id: r.id, code: r.code || "", name: r.name, brand: r.brand || "", lang: r.lang, serving: r.serving,
+  per: { kcal: r.kcal, p: r.p, c: r.c, f: r.f, fib: r.fib, sug: r.sug, salt: r.salt } });
+function cleanFood(b) {
+  // Same checks as for Open Food Facts; a barcode is optional here (a wrong one is just left out).
+  const code = String(b?.code ?? ""), p = cleanOff({ ...b, code: eanOk(code) ? code : "" }, true);
+  if (!p || !/\p{L}{2}/u.test(p.name) || /https?:|www\.|@|<|>/i.test(p.name + " " + p.brand)) return null;
+  return p;
+}
+async function addFood(env, req, b, origin, ctx) {
+  const p = cleanFood(b); if (!p) return json({ error: "product" }, 400, origin);
+  const day = new Date().toISOString().slice(0, 10), who = await sha(req.headers.get("CF-Connecting-IP") || "?");
+  const key = fold(p.name + " " + p.brand);
+  const same = await env.DB.prepare("SELECT id, hidden FROM foods WHERE " + (p.code ? "code = ?" : "skey = ? AND code = ''")).bind(p.code || key).first();
+  if (same) return same.hidden ? json({ error: "product" }, 400, origin) : json({ ok: true, id: same.id, known: true }, 200, origin);
+  const used = await env.DB.prepare("SELECT n FROM food_sent WHERE day = ? AND who = ?").bind(day, who).first();
+  if ((used?.n || 0) >= ADD_PER_DAY) return json({ error: "limit" }, 429, origin);
+  const n = p.n;
+  const row = await env.DB.prepare("INSERT INTO foods (code, name, brand, lang, kcal, p, c, f, fib, sug, salt, serving, skey, who, created, hidden) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0) RETURNING id")
+    .bind(p.code, p.name, p.brand, p.lang, n.kcal, n.p, n.c, n.f, n.fib, n.sug, n.salt, p.serving, key, who, Date.now()).first();
+  await env.DB.prepare("INSERT INTO food_sent (day, who, n) VALUES (?, ?, 1) ON CONFLICT(day, who) DO UPDATE SET n = n + 1").bind(day, who).run();
+  // With a barcode it goes on to Open Food Facts too, when Sousto's account there is set up.
+  if (p.code && env.OFF_USER && env.OFF_PASS) ctx?.waitUntil(forwardOff(env, p, who).catch(() => null));
+  return json({ ok: true, id: row.id }, 200, origin);
+}
+async function findFoods(env, url, origin) {
+  const code = url.searchParams.get("code");
+  const headers = { "Content-Type": "application/json", "Cache-Control": "public, max-age=60", ...cors(origin) };
+  if (code != null) {
+    if (!eanOk(code)) return new Response("[]", { headers });
+    const r = await env.DB.prepare("SELECT " + COLS + " FROM foods WHERE code = ? AND hidden = 0").bind(code).first();
+    return new Response(JSON.stringify(r ? [toFood(r)] : []), { headers });
+  }
+  const words = fold(url.searchParams.get("q")).split(" ").filter(w => w.length >= 2).slice(0, 5).map(stem);
+  if (!words.length) return new Response("[]", { headers });
+  const rows = (await env.DB.prepare("SELECT " + COLS + " FROM foods WHERE hidden = 0 AND " + words.map(() => "skey LIKE ?").join(" AND ") + " ORDER BY (skey LIKE ?) DESC, length(name) LIMIT 20")
+    .bind(...words.map(w => "%" + w + "%"), words[0] + "%").all()).results;
+  return new Response(JSON.stringify(rows.map(toFood)), { headers });
+}
+
+async function handle(req, env, ctx) {
   const origin = req.headers.get("Origin") || "", url = new URL(req.url);
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin) });
   if (req.method === "GET" && url.pathname === "/") return new Response("Sousto reminders. Nothing to see here.", { headers: { "Content-Type": "text/plain" } });
+  if (req.method === "GET" && url.pathname === "/foods") return findFoods(env, url, origin);
   if (req.method !== "POST") return json({ error: "method" }, 405, origin);
   if (!ORIGINS.includes(origin)) return json({ error: "origin" }, 403, origin);
   if (+(req.headers.get("Content-Length") || 0) > 8000) return json({ error: "size" }, 413, origin);
   let b; try { b = await req.json(); } catch (_) { return json({ error: "json" }, 400, origin); }
   if (url.pathname === "/off") return sendOff(env, req, b, origin);
+  if (url.pathname === "/food") return addFood(env, req, b, origin, ctx);
   const sub = cleanSub(b?.sub); if (!sub) return json({ error: "sub" }, 400, origin);
   const id = await sha(sub.endpoint);
 
@@ -181,6 +237,6 @@ async function tick(env, when) {
 }
 
 export default {
-  fetch: (req, env) => handle(req, env).catch(() => new Response("error", { status: 500 })),
+  fetch: (req, env, ctx) => handle(req, env, ctx).catch(() => new Response("error", { status: 500 })),
   scheduled: (event, env, ctx) => ctx.waitUntil(tick(env, new Date(event.scheduledTime)))
 };

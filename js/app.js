@@ -3,7 +3,7 @@ import { FOODS, norm, DIETS, fits, isFV, fvKind, IDEAS, ideaFits } from "./foods
 import * as S from "./store.js";
 import { startScan, lookupOFF, searchOFF, validEAN } from "./scan.js";
 
-const VERSION = "1.15.1";
+const VERSION = "1.16.0";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -180,6 +180,15 @@ const searchWords = text => norm(text).split(/[\s,]+/).filter(Boolean).map(w => 
   const st = w.replace(/(oveho|ovemu|ovych|ovymi|ovou|ovy|ova|ove|eho|emu|ych|ymi|ich|imi|ou|y|a|e|i|o|u|s)$/, "");
   return st.length >= 4 ? st : w;
 });
+// Foods other people saved in Sousto (Sousto's server). Barcode ones keep their barcode, the rest get "s:<id>".
+const fromSousto = f => ({ code: f.code || "s:" + f.id, src: "sousto", name: String(f.name || "").slice(0, 120), brand: String(f.brand || "").slice(0, 80),
+  per: cleanN(f.per || {}), serving: num(f.serving, 0, 5000, null) || null });
+async function searchSousto(text, signal) {
+  const r = await fetch(PUSH_URL + "/foods?q=" + encodeURIComponent(String(text).slice(0, 80)), { signal });
+  if (!r.ok) throw new Error("http " + r.status);
+  const j = await r.json();
+  return (Array.isArray(j) ? j : []).filter(f => f && f.name && f.per && Number.isFinite(+f.per.kcal)).map(fromSousto);
+}
 const prodItem = p => ({ ref: "p:" + p.code, name: p.name, sub: p.brand || "", per: p.per, portions: p.serving ? [{ g: p.serving, label: t("serving") }] : [] });
 
 /* ---------- toast ---------- */
@@ -693,18 +702,21 @@ function openSearch(opts = {}) {
   const row = (it, i) => `<button class="li" data-i="${i}"><span class="nm"><span>${esc(it.name)}</span><small>${esc([it.sub, it.ref?.startsWith("r:") ? t("recipePortion", { n: fmt(it.per.kcal * it.g / 100) }) : fmt(it.per.kcal) + " kcal / 100 g"].filter(Boolean).join(" · "))}</small></span><span class="plus">+</span></button>`;
   let items = [];
   // Products from shops come from Open Food Facts while you type (3+ letters, after a short pause).
-  const shops = { key: "", list: [], state: "" };
+  // Foods other Sousto users saved come from Sousto's server at the same time.
+  const shops = { key: "", list: [], state: "", comm: [] };
   let shopT = 0, shopAbort = null;
   const askShops = s => {
+    if (s.length >= 3 && shops.key === s) return;
     clearTimeout(shopT); shopAbort?.abort();
-    if (s.length < 3) { Object.assign(shops, { key: "", list: [], state: "" }); return; }
-    if (shops.key === s) return;
-    Object.assign(shops, { key: s, list: [], state: "wait" });
-    shopT = setTimeout(async () => {
-      const ctl = shopAbort = new AbortController();
-      try { const list = await searchOFF(q.value.trim(), { lang: getLang(), units: ST.units, signal: ctl.signal }); if (shops.key === s) Object.assign(shops, { list, state: "ok" }); }
-      catch (e) { if (ctl.signal.aborted) return; if (shops.key === s) shops.state = "err"; }
-      if (sheetEl && shops.key === s) draw();
+    if (s.length < 3) { Object.assign(shops, { key: "", list: [], state: "", comm: [] }); return; }
+    Object.assign(shops, { key: s, list: [], state: "wait", comm: [] });
+    shopT = setTimeout(() => {
+      const ctl = shopAbort = new AbortController(), text = q.value.trim();
+      searchSousto(text, ctl.signal).then(comm => { if (shops.key === s) { shops.comm = comm; if (sheetEl) draw(); } }).catch(() => {});
+      searchOFF(text, { lang: getLang(), units: ST.units, signal: ctl.signal })
+        .then(list => { if (shops.key === s) Object.assign(shops, { list, state: "ok" }); })
+        .catch(() => { if (!ctl.signal.aborted && shops.key === s) shops.state = "err"; })
+        .finally(() => { if (!ctl.signal.aborted && sheetEl && shops.key === s) draw(); });
     }, 450);
   };
   const draw = () => {
@@ -722,13 +734,15 @@ function openSearch(opts = {}) {
     }
     all = all.slice(0, 80);
     askShops(s);
-    const online = shops.key === s ? shops.list.filter(p => !mine[p.code]).map(p => ({ ...prodItem(p), grp: "shops", off: p })) : [];
-    items = [...all, ...online];
+    const cm = shops.key === s ? shops.comm.filter(p => !mine[p.code]).map(p => ({ ...prodItem(p), grp: "community", off: p })) : [];
+    const online = shops.key === s ? shops.list.filter(p => !mine[p.code] && !cm.some(c => c.off.code === p.code)).map(p => ({ ...prodItem(p), grp: "shops", off: p })) : [];
+    items = [...all, ...cm, ...online];
     let html = "", last = "";
     all.forEach((it, i) => { if ((!s || it.grp === "otherDiet") && it.grp !== last) { html += `<div class="grp">${t(it.grp)}</div>`; last = it.grp; } html += row(it, i); });
     if (shops.key && shops.key === s) {
+      if (cm.length) { html += `<div class="grp">${t("community")}</div>`; cm.forEach((it, j) => html += row(it, all.length + j)); }
       html += `<div class="grp">${t("shops")}</div>`;
-      if (online.length) online.forEach((it, j) => html += row(it, all.length + j));
+      if (online.length) online.forEach((it, j) => html += row(it, all.length + cm.length + j));
       else html += `<p class="small">${t(shops.state === "wait" ? "shopsWait" : shops.state === "err" ? "shopsErr" : "shopsNone")}</p>`;
       html += `<p class="small">${t("shopsNote")}</p>`;
     } else if (!all.length) html = `<p class="sub">${t("noResults")}</p>`;
@@ -827,6 +841,9 @@ async function handleCode(code, msg) {
   try {
     const p = await lookupOFF(code, getLang());
     if (p && !p.partial) { saveProduct(p); return openAmount(prodItem(p)); }
+    // Not in Open Food Facts (yet): maybe someone saved it in Sousto.
+    const mine = await fetch(PUSH_URL + "/foods?code=" + code).then(r => r.ok ? r.json() : []).catch(() => []);
+    if (Array.isArray(mine) && mine[0]?.per) { const f = fromSousto(mine[0]); saveProduct(f); return openAmount(prodItem(f)); }
     openProductForm({ code, name: p?.name || "", brand: p?.brand || "" }, true);
   } catch (_) {
     msg(navigator.onLine === false ? t("offline") : t("offline"), true);
@@ -846,7 +863,7 @@ function openProductForm(pre = {}, unknown = false) {
     <div class="nutgrid">${fields.map(([k, u]) => `<label class="fld"><span>${lab(k)}${k === "kcal" ? " *" : ""}</span><div class="inp"><input data-pf="${k}" type="text" inputmode="decimal" autocomplete="off" placeholder="0"><em>${u}</em></div></label>`).join("")}</div>
     <label class="fld"><span>${t("serving")}</span><div class="inp"><input id="pf-s" type="text" inputmode="decimal" autocomplete="off" placeholder="${t("servingPh")}"><em>g</em></div></label>
     ${pre.code ? `<p class="small">EAN ${esc(pre.code)}</p>` : ""}
-    ${pre.code && validEAN(pre.code) ? `<div class="offrow"><button class="tgl" id="pf-off" role="switch" aria-checked="true" aria-labelledby="pf-offl"><i></i></button><span><b id="pf-offl">${t("offShare")}</b><small>${t("offShareS")}</small></span></div>` : ""}`, `<button class="btn" id="pf-ok">${t("saveFood")}</button>`);
+    <div class="offrow"><button class="tgl" id="pf-off" role="switch" aria-checked="true" aria-labelledby="pf-offl"><i></i></button><span><b id="pf-offl">${t("shareT")}</b><small>${t(pre.code && validEAN(pre.code) ? "shareSC" : "shareS")}</small></span></div>`, `<button class="btn" id="pf-ok">${t("saveFood")}</button>`);
   const tg = sh.querySelector("#pf-off"); if (tg) tg.onclick = () => tg.setAttribute("aria-checked", tg.getAttribute("aria-checked") !== "true");
   setTimeout(() => sh.querySelector(pre.name ? '[data-pf="kcal"]' : "#pf-n").focus(), 320);
   sh.querySelector("#pf-ok").onclick = () => {
@@ -862,22 +879,22 @@ function openProductForm(pre = {}, unknown = false) {
     if (p.off) shareProduct(p.code, true);
   };
 }
-// Products typed in from a label go on to Open Food Facts through Sousto's small server, so anyone who scans
-// the same barcode finds them. Only the product itself goes: barcode, name, brand, nutrition, serving.
-// If it can't go now (offline, server busy), it's tried again the next time the app starts.
+// Foods people type in are saved on Sousto's small server, so everyone finds them in Search (and by barcode).
+// With a barcode the server passes them on to Open Food Facts too. Only the food itself goes:
+// barcode, name, brand, nutrition, serving. If it can't go now, it's tried again the next time the app starts.
 async function shareProduct(code, loud) {
   const p = products()[code]; if (!p || p.off !== "wait") return;
   let done = null;
   try {
-    const r = await fetch(PUSH_URL + "/off", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code: p.code, name: p.name, brand: p.brand, lang: getLang(), per: p.per, serving: p.serving }) });
+    const r = await fetch(PUSH_URL + "/food", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: validEAN(p.code) ? p.code : "", name: p.name, brand: p.brand, lang: getLang(), per: p.per, serving: p.serving }) });
     const j = await r.json().catch(() => ({}));
     if (r.ok) done = j.known ? "known" : "sent";
     else if (r.status === 400) done = "no"; // the server thinks the label can't be right: don't keep trying
   } catch (_) {}
   if (!done) return;
   const all = S.get("products", {}); if (all[code]) { all[code].off = done; S.set("products", all); }
-  if (loud && done === "sent") setTimeout(() => toast(t("offSent")), 900);
+  if (loud && done !== "no") setTimeout(() => toast(t("shareDone")), 900);
 }
 const shareWaiting = () => Object.values(products()).filter(p => p.off === "wait").slice(0, 5).forEach(p => shareProduct(p.code));
 

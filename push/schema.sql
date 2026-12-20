@@ -3,3 +3,13 @@ CREATE TABLE IF NOT EXISTS slots (sub TEXT NOT NULL, tz TEXT NOT NULL, min INTEG
 CREATE INDEX IF NOT EXISTS slots_due ON slots (tz, min);
 CREATE INDEX IF NOT EXISTS slots_sub ON slots (sub);
 CREATE TABLE IF NOT EXISTS off_sent (day TEXT NOT NULL, who TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, who));
+
+-- Sousto's shared foods: what people typed in, for everyone. skey is name + brand folded for search.
+CREATE TABLE IF NOT EXISTS foods (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, brand TEXT NOT NULL DEFAULT '', lang TEXT NOT NULL,
+  kcal REAL NOT NULL, p REAL, c REAL, f REAL, fib REAL, sug REAL, salt REAL, serving REAL,
+  skey TEXT NOT NULL, who TEXT NOT NULL, created INTEGER NOT NULL, hidden INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS foods_code ON foods (code);
+CREATE INDEX IF NOT EXISTS foods_skey ON foods (skey);
+CREATE TABLE IF NOT EXISTS food_sent (day TEXT NOT NULL, who TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, who));

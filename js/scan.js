@@ -118,12 +118,29 @@ export function offQuery(text, lang) {
   const words = String(text).toLowerCase().replace(/[^\p{L}\p{N}\s%-]/gu, " ").split(/\s+/).filter(w => w.length > 1).slice(0, 5);
   return words.map(w => { const st = lang === "cs" && w.length > 4 ? w.replace(STEM, "") : w; return st.length >= 3 ? st + "*" : w; }).join(" ");
 }
+// The fast search service first. If it's down or slow, Open Food Facts' older, slower search instead,
+// so a hiccup on their side doesn't leave the list empty.
+const FIELDS = "code,product_name,product_name_en,product_name_cs,generic_name,brands,nutriments,serving_quantity";
+const withTimeout = (signal, ms) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); signal?.addEventListener("abort", () => c.abort()); c.signal.addEventListener("abort", () => clearTimeout(t)); return c.signal; };
 async function offSearch(q, country, lang, signal) {
+  try { return await offSearchFast(q, country, lang, withTimeout(signal, 7000)); }
+  catch (e) { if (signal?.aborted) throw e; }
+  const u = new URL("https://world.openfoodfacts.org/cgi/search.pl");
+  u.searchParams.set("search_terms", q.replace(/\*/g, ""));
+  u.searchParams.set("json", "1"); u.searchParams.set("page_size", "24"); u.searchParams.set("sort_by", "unique_scans_n");
+  if (country) { u.searchParams.set("tagtype_0", "countries"); u.searchParams.set("tag_contains_0", "contains"); u.searchParams.set("tag_0", country); }
+  u.searchParams.set("fields", FIELDS);
+  const r = await fetch(u, { signal: withTimeout(signal, 12000), headers: { Accept: "application/json" } });
+  if (!r.ok) throw new Error("http " + r.status);
+  const j = await r.json();
+  return (j.products || []).filter(h => h.code).map(h => toProduct(String(h.code), h, lang)).filter(p => !p.partial);
+}
+async function offSearchFast(q, country, lang, signal) {
   const u = new URL("https://search.openfoodfacts.org/search");
   u.searchParams.set("q", country ? `${q} countries:"${country}"` : q);
   u.searchParams.set("page_size", "24");
   u.searchParams.set("sort_by", "-popularity_key");
-  u.searchParams.set("fields", "code,product_name,product_name_en,product_name_cs,generic_name,brands,nutriments,serving_quantity");
+  u.searchParams.set("fields", FIELDS);
   const r = await fetch(u, { signal, headers: { Accept: "application/json" } });
   if (!r.ok) throw new Error("http " + r.status);
   const j = await r.json();
