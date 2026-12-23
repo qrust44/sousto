@@ -37,7 +37,7 @@ Na stránce pro počítač v patičce a v aplikaci dole v Nastavení: „Made by
 ## Soubory
 - `index.html`, `app.css`, `manifest.webmanifest`, `sw.js` (při každé změně souborů zvýšit `V`), `CNAME` (adresa sousto.hrot.org pro GitHub Pages)
 - `js/app.js` obrazovky a logika, `js/i18n.js` všechny texty (EN + CS), `js/foods.js` základní potraviny, `js/store.js` úložiště, `js/scan.js` čtečka a Open Food Facts
-- `fonts/` Unbounded a Figtree (OFL), `vendor/` ZXing (Apache 2.0) a qrcode-generator (MIT)
+- `fonts/` Unbounded a Figtree (OFL), `vendor/` ZXing 0.23.0 (Apache 2.0) a qrcode-generator (MIT)
 - Ikony: `python3 make-icons.py` (potřebuje Pillow), logo jako SVG v křivkách: `python3 make-wordmark.py` (potřebuje fonttools)
 - `store/` snímky obrazovky (používá je i hrot.org v sekci Development → Apps)
 
