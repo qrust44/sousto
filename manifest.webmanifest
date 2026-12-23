@@ -10,10 +10,79 @@
   "background_color": "#ffffff",
   "theme_color": "#ffffff",
   "lang": "en",
-  "categories": ["health", "food", "lifestyle"],
+  "categories": [
+    "health",
+    "food",
+    "lifestyle"
+  ],
   "icons": [
-    { "src": "icons/icon-192.png?v=3", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-512.png?v=3", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icons/maskable-512.png?v=3", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "icons/icon-192.png?v=3",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png?v=3",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/maskable-512.png?v=3",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Scan a barcode",
+      "short_name": "Scan",
+      "url": "./#go=scan",
+      "icons": [
+        {
+          "src": "icons/sc-scan.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Add a glass of water",
+      "short_name": "Water",
+      "url": "./#go=water",
+      "icons": [
+        {
+          "src": "icons/sc-water.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Search foods",
+      "short_name": "Search",
+      "url": "./#go=search",
+      "icons": [
+        {
+          "src": "icons/sc-search.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Log calories quickly",
+      "short_name": "Quick add",
+      "url": "./#go=quick",
+      "icons": [
+        {
+          "src": "icons/sc-quick.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
   ]
 }

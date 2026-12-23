@@ -18,7 +18,7 @@
 
 const ORIGINS = ["https://sousto.hrot.org", "http://localhost:8766"];
 const PUSH_HOSTS = /(^|\.)(push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/;
-const KINDS = ["b", "l", "d", "w", "kg", "test"];
+const KINDS = ["b", "l", "d", "w", "kg", "wk", "test"];
 const SUBJECT = "https://sousto.hrot.org";
 
 const b64u = {

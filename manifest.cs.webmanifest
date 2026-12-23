@@ -1,0 +1,88 @@
+{
+  "name": "Sousto",
+  "short_name": "Sousto",
+  "description": "Každé sousto se počítá. Bez stresu. Soukromé počítání kalorií.",
+  "id": "/",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "lang": "cs",
+  "categories": [
+    "health",
+    "food",
+    "lifestyle"
+  ],
+  "icons": [
+    {
+      "src": "icons/icon-192.png?v=3",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png?v=3",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/maskable-512.png?v=3",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Naskenovat čárový kód",
+      "short_name": "Skenovat",
+      "url": "./#go=scan",
+      "icons": [
+        {
+          "src": "icons/sc-scan.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Přidat sklenici vody",
+      "short_name": "Voda",
+      "url": "./#go=water",
+      "icons": [
+        {
+          "src": "icons/sc-water.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Hledat jídlo",
+      "short_name": "Hledat",
+      "url": "./#go=search",
+      "icons": [
+        {
+          "src": "icons/sc-search.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Rychlý zápis kalorií",
+      "short_name": "Rychle",
+      "url": "./#go=quick",
+      "icons": [
+        {
+          "src": "icons/sc-quick.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}

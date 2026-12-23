@@ -27,6 +27,11 @@
 <link rel="canonical" href="https://sousto.hrot.org/">
 <meta property="og:site_name" content="Hrot">
 <link rel="manifest" href="manifest.webmanifest">
+<script>
+/* The manifest in the app's language (its shortcuts are words), chosen before the browser reads it. */
+(() => { let l = ""; try { l = localStorage.getItem("sousto-lang") || ""; } catch (_) {}
+  if (l ? l === "cs" : (navigator.languages || [navigator.language || ""]).some(x => /^(cs|sk)\b/i.test(x))) document.querySelector('link[rel="manifest"]').href = "manifest.cs.webmanifest"; })();
+</script>
 <!-- Icons carry a version in the address, so browsers that kept an older tab icon pick up the new one -->
 <link rel="icon" href="icons/favicon-32.png?v=3" sizes="32x32" type="image/png">
 <link rel="icon" href="icons/favicon-180.png?v=3" sizes="180x180" type="image/png">

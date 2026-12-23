@@ -45,6 +45,8 @@ export const STR = {
     searchPh: "Search foods, e.g. banana",
     favs: "Favourites", yours: "Your foods", basics: "Basics",
     noResults: "Nothing found.",
+    badgeT: "App icon", badgeOn: "Mark on the icon until you log something", badgeS: "A small mark on Sousto’s icon reminds you, before you open the app, that today is still empty.", badgeSi: "A small 1 on Sousto’s icon reminds you, before you open the app, that today is still empty. On iPhone it shows only when notifications are allowed.",
+    rem_wk: "Weekly summary",
     saveFail: "Your phone wouldn’t save this, it may be out of space. Download a backup in Settings.",
     shareT: "Save it for everyone in Sousto", shareS: "Others will find it in Search too. Only the food goes: name, brand and nutrition.", shareSC: "Others will find it in Search and when they scan the barcode, and it goes on to Open Food Facts. Only the food goes: barcode, name, brand and nutrition.", shareDone: "Thanks, everyone in Sousto can find it now.", community: "From other Sousto users",
     shops: "From shops", shopsWait: "Searching products from shops…", shopsErr: "Shop products can’t be searched right now (are you offline?).", shopsNone: "No product from shops matches that.", shopsNote: "Products from shops come from Open Food Facts (ODbL). What you type is sent there to search; nothing else is.",
@@ -244,6 +246,8 @@ export const STR = {
     searchPh: "Hledej jídlo, třeba banán",
     favs: "Oblíbené", yours: "Tvoje jídla", basics: "Základní",
     noResults: "Nic jsme nenašli.",
+    badgeT: "Ikona aplikace", badgeOn: "Značka na ikoně, dokud nic nezapíšeš", badgeS: "Malá značka na ikoně Sousta ti ještě před otevřením připomene, že dnes zatím nic nemáš.", badgeSi: "Malá jednička na ikoně Sousta ti ještě před otevřením připomene, že dnes zatím nic nemáš. Na iPhonu jen když jsou povolená oznámení.",
+    rem_wk: "Shrnutí týdne",
     saveFail: "Telefon to nechtěl uložit, možná mu dochází místo. Stáhni si zálohu v Nastavení.",
     shareT: "Uložit pro všechny do Sousta", shareS: "Najdou ho v Hledání i ostatní. Odchází jen jídlo: název, značka a výživové hodnoty.", shareSC: "Najdou ho ostatní v Hledání i po naskenování kódu a pošle se i do Open Food Facts. Odchází jen jídlo: kód, název, značka a výživové hodnoty.", shareDone: "Díky, teď ho v Soustu najde každý.", community: "Od ostatních v Soustu",
     shops: "Z obchodů", shopsWait: "Hledám v produktech z obchodů…", shopsErr: "Produkty z obchodů teď nejde prohledat (nejsi offline?).", shopsNone: "Žádný produkt z obchodů jsme nenašli.", shopsNote: "Produkty z obchodů jsou z Open Food Facts (ODbL). Hledaný text se tam posílá kvůli hledání, nic jiného.",
@@ -401,7 +405,12 @@ export const STR = {
 };
 
 let lang = "en";
-export const setLang = l => { lang = STR[l] ? l : "en"; document.documentElement.lang = lang; };
+export const setLang = l => {
+  lang = STR[l] ? l : "en"; document.documentElement.lang = lang;
+  // The app icon's shortcuts come from the manifest, so it follows the language too (index.html reads this copy).
+  try { localStorage.setItem("sousto-lang", lang); } catch (_) {}
+  const m = document.querySelector('link[rel="manifest"]'); if (m) m.setAttribute("href", lang === "cs" ? "manifest.cs.webmanifest" : "manifest.webmanifest");
+};
 export const getLang = () => lang;
 export const t = (k, v) => {
   let s = STR[lang][k] ?? STR.en[k] ?? k;

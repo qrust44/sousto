@@ -3,7 +3,7 @@ import { FOODS, norm, DIETS, fits, isFV, fvKind, IDEAS, ideaFits } from "./foods
 import * as S from "./store.js";
 import { startScan, lookupOFF, searchOFF, validEAN } from "./scan.js";
 
-const VERSION = "1.16.3";
+const VERSION = "1.17.0";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -64,9 +64,9 @@ const NUTS = [["p", "protein"], ["c", "carbs"], ["f", "fat"], ["fib", "fiber"], 
 // What's shown for a tracking choice. Carnivore leaves out fibre: there's nothing to get it from.
 const tracked = (tr, diet = ST.diet) => ({ kcal: [], protein: ["p"], macros: ["p", "c", "f"], all: ["p", "c", "f", "fib", "sug", "salt"] }[tr] || ["p"]).filter(k => !(diet === "carni" && k === "fib"));
 const THEMES = ["light", "dark", "auto"];
-const DEF = { lang: null, track: "protein", goal: "keep", diet: "omni", emph: [], auto: true, body: { sex: "m", age: 30, height: 175, weight: 75, act: 2, wk: 1, type: "gym", dur: 60 }, kcal: { rest: 2200, train: 2550 }, tg: { p: 120, c: 260, f: 75, fib: 30, sug: 55, salt: 5 }, onboarded: false, waterMode: "auto", water: 2000, adj: 0, snooze: null, rem: { on: false, list: [] }, units: "metric", theme: "auto" };
+const DEF = { lang: null, track: "protein", goal: "keep", diet: "omni", emph: [], auto: true, body: { sex: "m", age: 30, height: 175, weight: 75, act: 2, wk: 1, type: "gym", dur: 60 }, kcal: { rest: 2200, train: 2550 }, tg: { p: 120, c: 260, f: 75, fib: 30, sug: 55, salt: 5 }, onboarded: false, waterMode: "auto", water: 2000, adj: 0, snooze: null, rem: { on: false, list: [] }, units: "metric", theme: "auto", badge: true };
 // Reminders: meals, three for drinks, weighing on one day of the week.
-const REM_DEF = [{ k: "b", on: false, t: "08:00" }, { k: "l", on: true, t: "12:30" }, { k: "d", on: true, t: "18:30" }, { k: "w", on: true, t: "10:00" }, { k: "w", on: true, t: "15:00" }, { k: "w", on: false, t: "19:00" }, { k: "kg", on: false, t: "07:30", d: 1 }];
+const REM_DEF = [{ k: "b", on: false, t: "08:00" }, { k: "l", on: true, t: "12:30" }, { k: "d", on: true, t: "18:30" }, { k: "w", on: true, t: "10:00" }, { k: "w", on: true, t: "15:00" }, { k: "w", on: false, t: "19:00" }, { k: "kg", on: false, t: "07:30", d: 1 }, { k: "wk", on: true, t: "19:00", d: 0 }];
 const EMPH = ["fv", "fruit", "veg", "prot", "fib", "sug", "salt"];
 // A number from anywhere (a field, a backup, an old version), kept within sane bounds; d if it isn't one.
 const num = (v, a, b, d) => { v = typeof v === "string" ? parseFloat(v.replace(",", ".")) : +v; return Number.isFinite(v) ? clamp(v, a, b) : d; };
@@ -88,10 +88,11 @@ function cleanST(raw) {
       type: oneOf(b.type, ["gym", "cardio", "mixed", "sport"], D.body.type), dur: oneOf(+b.dur, [30, 45, 60, 90], D.body.dur) },
     kcal: { rest, train: Math.round(num(k.train, rest, 15000, Math.max(rest, D.kcal.train))) }, tg: {},
     rem: { on: isObj(s.rem) && s.rem.on === true, list: REM_DEF.map((x, i) => { const r = isObj(s.rem) && Array.isArray(s.rem.list) && isObj(s.rem.list[i]) && s.rem.list[i].k === x.k ? s.rem.list[i] : {};
-      return { k: x.k, on: typeof r.on === "boolean" ? r.on : x.on, t: typeof r.t === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(r.t) ? r.t : x.t, ...(x.k === "kg" ? { d: Number.isInteger(r.d) && r.d >= 0 && r.d <= 6 ? r.d : x.d } : {}) }; }) },
+      return { k: x.k, on: typeof r.on === "boolean" ? r.on : x.on, t: typeof r.t === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(r.t) ? r.t : x.t, ...("d" in x ? { d: Number.isInteger(r.d) && r.d >= 0 && r.d <= 6 ? r.d : x.d } : {}) }; }) },
     waterMode: oneOf(s.waterMode, ["auto", "custom", "off"], s.water === 0 ? "off" : "auto"), water: r50(num(s.water, 500, 6000, D.water)) || D.water, adj: r10(num(s.adj, -800, 800, 0)), snooze: typeof s.snooze === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.snooze) ? s.snooze : null,
     units: oneOf(s.units, UNITS, s.onboarded ? "metric" : guessUnits()),
     theme: oneOf(s.theme, THEMES, "auto"),
+    badge: typeof s.badge === "boolean" ? s.badge : true,
     // Recipes from Panev: the "Paste from Panev" button. Off until a recipe from Panev arrives, or switched on here.
     panev: typeof s.panev === "boolean" ? s.panev : !!S.get("panevSeen")
   };
@@ -246,9 +247,6 @@ const SUPPORT = {
   ln: "lno1zrxq8pjw7qjlm68mtp7e3yvxee4y5xrgjhhyf2fxhlphpckrvevh50u0qf8wf4dr6hkqmts2jhgcpwdnfqpcraqlqqwqqjk7s42kkpkn8n5jyqsrgzxysd2hzugpf3n3v3vj4zccx5nl9xp54lshmfzvna29kjn2gx5sqvchwf4kwq4lnlh5cn5zmdhherp30zje34wzvhm3252aty7mv6ly3sslpwxmreafwe9sgcw8uq2wy66mereeqtlxwj92lucxztn8hpph78mg3mka9cevx8ghneelfws8vq7c20qlkqqstprv3gz5ewcy5sage5cc05n9yq",
   xmr: "88o72i7Kh4nXmn4V6BA5sFc8zXgGzRp5CGmpEByrwvv6Dcmt3yEtfYXfVssFcgQpZRZvhoqNBDXdkYFj7MGzhfnjHdg49Rv"
 };
-// Version, state and code: under "Made by" everywhere it shows. Keep STATE true to where the app is (Hrot's rule).
-const STATE = "stLive";
-const verHTML = () => `<span class="ver">${t("version")} ${VERSION} · <i class="st"></i>${t(STATE)} · <a href="https://github.com/qrust44/sousto" target="_blank" rel="noopener">${t("srcGh")}</a></span>`;
 const creditsHTML = () => `<div class="credits"><a class="made" href="https://hrot.org/" target="_blank" rel="noopener">${t("madeBy")} <img src="icons/hrot-star.svg" width="17" height="23" alt=""> Hrot ${t("and")} Claude</a><button class="supbtn" data-support>${t("support")}</button></div>`;
 function openSupport() {
   const pay = [["bmc", "Buy Me a Coffee", "☕ " + t("supBmc")], ["liberapay", "Liberapay", "♥ " + t("supLp")]];
@@ -295,7 +293,7 @@ function renderDesk() {
         <div class="url">${esc(url.replace(/^https?:\/\//, ""))}</div>
       </div><button class="link" id="anyway">${t("desktopAnyway")}</button></div>
     </section>
-    <footer class="dk-f">${creditsHTML()}<span>${verHTML()} · ${t("deskFoot")}</span></footer></div>`;
+    <footer class="dk-f">${creditsHTML()}<span>${t("deskFoot")}</span></footer></div>`;
   app.querySelectorAll("[data-l]").forEach(b => b.onclick = () => { setLang(b.dataset.l); ST.lang = b.dataset.l; saveST(); render(); });
   bindSupport(app);
   $("#anyway").onclick = () => { sessionStorage.setItem("sousto-desk", "1"); document.body.classList.remove("deskmode"); render(); };
@@ -487,6 +485,7 @@ function dayLabel(k) {
   return d.toLocaleDateString(getLang() === "cs" ? "cs-CZ" : "en-GB", { weekday: "short", day: "numeric", month: "short" });
 }
 function renderMain() {
+  updBadge();
   const d = day(cur), sum = sumDay(cur), goal = goalKcal(cur), left = goal - sum.kcal, over = left < 0;
   const f = clamp(sum.kcal / goal, 0, 1), C = 2 * Math.PI * 80, isToday = cur === S.dayKey(new Date());
   const n = tracked(ST.track);
@@ -1317,7 +1316,17 @@ const u8 = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "
 function pushSummary() {
   if (!ST.rem.on) return;
   const k = todayKey(), d = day(k), s = sumDay(k);
-  S.set("push", { day: k, lang: getLang(), left: Math.round(goalKcal(k) - s.kcal), goal: goalKcal(k), meals: [...new Set(d.items.map(e => e.meal))], h: hydration(d), hGoal: waterGoal(k), u: ST.units });
+  S.set("push", { day: k, lang: getLang(), left: Math.round(goalKcal(k) - s.kcal), goal: goalKcal(k), meals: [...new Set(d.items.map(e => e.meal))], h: hydration(d), hGoal: waterGoal(k), u: ST.units, wk: weekSummary() });
+}
+// The last 7 days (today included) for the Sunday summary: days with something logged, their average
+// against the goal, and how the weight moved (latest weigh-in this week against the one before).
+function weekSummary() {
+  const now = new Date(), keys = Array.from({ length: 7 }, (_, i) => S.dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)));
+  const logged = keys.filter(k => day(k).items.length);
+  const avg = logged.length ? Math.round(logged.reduce((a, k) => a + sumDay(k).kcal, 0) / logged.length) : 0;
+  const goal = logged.length ? Math.round(logged.reduce((a, k) => a + goalKcal(k), 0) / logged.length) : goalKcal(keys[0]);
+  const w = wList(), lastWk = w.filter(x => x.k >= keys[6]).pop(), before = w.filter(x => x.k < keys[6]).pop();
+  return { n: logged.length, avg, goal, dkg: lastWk && before ? Math.round((lastWk.v - before.v) * 10) / 10 : null };
 }
 async function remSync(fresh) {
   const reg = await navigator.serviceWorker.ready;
@@ -1325,7 +1334,7 @@ async function remSync(fresh) {
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: u8(VAPID) });
   const r = await fetch(PUSH_URL + "/sub", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
     sub: sub.toJSON(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone, lang: getLang(),
-    rem: ST.rem.list.filter(x => x.on).map(x => ({ k: x.k, t: x.t, d: x.k === "kg" ? x.d : undefined })) }) });
+    rem: ST.rem.list.filter(x => x.on).map(x => ({ k: x.k, t: x.t, d: "d" in x ? x.d : undefined })) }) });
   if (!r.ok) throw new Error("sync " + r.status);
   try { localStorage.setItem("sousto-rem", todayKey()); } catch (_) {}
   pushSummary();
@@ -1352,7 +1361,7 @@ function remHTML() {
   const days = [1, 2, 3, 4, 5, 6, 0], lc = getLang() === "cs" ? "cs-CZ" : "en-GB";
   const dn = d => new Date(2024, 0, 7 + d).toLocaleDateString(lc, { weekday: "long" });
   return `<div class="rems">${ST.rem.list.map((x, i) => `<div class="remrow"><button class="tgl" data-ri="${i}" role="switch" aria-checked="${x.on}" aria-label="${esc(REM_LABEL(x))}"><i></i></button><span>${esc(REM_LABEL(x))}</span>
-    ${x.k === "kg" ? `<select data-rd="${i}" aria-label="${t("remDay")}">${days.map(d => `<option value="${d}" ${d === x.d ? "selected" : ""}>${esc(dn(d))}</option>`).join("")}</select>` : ""}<input type="time" data-rt="${i}" value="${x.t}" aria-label="${esc(REM_LABEL(x))}"></div>`).join("")}</div>
+    ${"d" in x ? `<select data-rd="${i}" aria-label="${t("remDay")}">${days.map(d => `<option value="${d}" ${d === x.d ? "selected" : ""}>${esc(dn(d))}</option>`).join("")}</select>` : ""}<input type="time" data-rt="${i}" value="${x.t}" aria-label="${esc(REM_LABEL(x))}"></div>`).join("")}</div>
     <p class="small" style="margin:0">${t("remNote")}</p>
     <div class="row2 wrap"><button class="btn ghost small" id="rem-test">${t("remTest")}</button><button class="btn ghost small" id="rem-off">${t("remOffB")}</button></div>`;
 }
@@ -1382,7 +1391,27 @@ function bindRem(sh) {
   if (off) off.onclick = async () => { ST.rem.on = false; saveST(); draw(); await remOff(); toast(t("remOffDone")); };
 }
 // Taps on a reminder open the right place: #go=drinks or #go=weight, or a message from sw.js when the app is already open.
-function goTo(where) { if (!ST.onboarded) return; if (where === "drinks") openDrinks(); else if (where === "weight") openProgress(); }
+// The same links work for the shortcuts on the app icon (Android): #go=water adds a glass of water to today,
+// #go=scan, #go=search and #go=quick open those screens.
+const GO = /^#go=(drinks|weight|water|scan|search|quick)$/;
+function goTo(where) {
+  if (!ST.onboarded) return;
+  const today = S.dayKey(new Date());
+  if (where !== "weight" && cur !== today) { cur = today; closeSheet(true); renderMain(); }
+  ({ drinks: openDrinks, weight: openProgress, water: () => addDrink("water", imp() ? defMl("water") : GLASS), scan: openScan, search: () => openSearch(), quick: () => openQuick() })[where]?.();
+}
+function goFromHash() {
+  const go = location.hash.match(GO); if (!go) return;
+  history.replaceState(null, "", location.pathname + location.search);
+  closeSheet(true); setTimeout(() => goTo(go[1]), 400);
+}
+addEventListener("hashchange", goFromHash);
+// A small mark on the app icon while nothing is logged today (Badging API; on iPhone it needs notifications allowed).
+function updBadge() {
+  if (!("setAppBadge" in navigator)) return;
+  const empty = ST.onboarded && ST.badge && !day(S.dayKey(new Date())).items.length;
+  (empty ? navigator.setAppBadge(1) : navigator.clearAppBadge()).catch(() => {});
+}
 
 /* settings */
 function openSettings() {
@@ -1397,6 +1426,7 @@ function openSettings() {
       <label class="fld ${ST.waterMode === "custom" ? "" : "hide"}" id="w-cust"><span>${t("wGoal")}</span><div class="inp"><input id="w-goal" type="text" inputmode="decimal" autocomplete="off" step="${ST.units === "us" ? 1 : 0.1}" value="${volIn(ST.water)}"><em>${volU()}</em></div></label>
       <p class="small" style="margin:0" id="w-note"></p></div>
     <div class="setgrp" id="remg"><h3>${t("remT")}</h3><div class="remb" style="display:grid;gap:10px">${remHTML()}</div></div>
+    ${"setAppBadge" in navigator ? `<div class="setgrp"><h3>${t("badgeT")}</h3><div class="offrow"><button class="tgl" id="badge" role="switch" aria-checked="${ST.badge}" aria-labelledby="badge-l"><i></i></button><span><b id="badge-l">${t("badgeOn")}</b><small>${t(isIOS ? "badgeSi" : "badgeS")}</small></span></div></div>` : ""}
     <div class="setgrp" id="eat"><h3>${t("eatStyle")}</h3><div class="pills">${DIETS.map(v => `<button class="pill" data-diet="${v}" aria-pressed="${ST.diet === v}">${t("diet_" + v)}</button>`).join("")}</div>${emphHTML(ST.emph)}</div>
     <div class="setgrp"><h3>${t("targets")}</h3><div id="tgs" style="display:grid;gap:12px"></div></div>
     <div class="setgrp" id="prof"><h3>${t("profile")}</h3>
@@ -1415,7 +1445,7 @@ function openSettings() {
       <button class="btn ghost small" id="send">${t("transfer")}</button><p class="small" style="margin:-4px 0 0">${t("transferS")}</p>
       <button class="btn ghost small" id="csv">${t("csv")}</button>
       <button class="btn ghost small" id="wipe" style="color:var(--ras)">${t("wipe")}</button></div>
-    ${creditsHTML()}<p class="small">${verHTML()}<br>${t("offAttr")}</p>`, `<button class="btn" id="s-ok">${t("save")}</button>`);
+    ${creditsHTML()}<p class="small">${t("offAttr")} · ${t("version")} ${VERSION}</p>`, `<button class="btn" id="s-ok">${t("save")}</button>`);
   bindSupport(sh);
   const readProfile = () => {
     readBody(sh, ST.body);
@@ -1447,6 +1477,7 @@ function openSettings() {
   const wNote = () => { sh.querySelector("#w-auto").textContent = fmtVL(r50(clamp(clamp(readU(sh, "weight", true) ?? ST.body.weight, 30, 300) * 30, 1200, 5000))); sh.querySelector("#w-note").textContent = ST.waterMode === "auto" ? t(imp() ? "wAutoSi" : "wAutoS") : ST.waterMode === "custom" ? t("wCustS") : ""; };
   const readW = () => { const el = sh.querySelector("#w-goal"); if (el.value === el.defaultValue) return; const v = parseFloat(String(el.value).replace(",", ".")); if (v > 0) ST.water = clamp(r50(volFrom(v)), 500, 6000); };
   bindRem(sh);
+  const bg = sh.querySelector("#badge"); if (bg) bg.onclick = () => { ST.badge = !ST.badge; bg.setAttribute("aria-checked", ST.badge); saveST(); updBadge(); };
   sh.querySelectorAll("[data-wm]").forEach(x => x.onclick = () => { readW(); ST.waterMode = x.dataset.wm; sh.querySelectorAll("[data-wm]").forEach(y => y.setAttribute("aria-pressed", y === x)); sh.querySelector("#w-cust").classList.toggle("hide", ST.waterMode !== "custom"); wNote(); if (ST.waterMode === "custom") sh.querySelector("#w-goal").focus(); });
   sh.querySelector("#prof").addEventListener("input", wNote); wNote();
   sh.querySelectorAll("[data-sx]").forEach(x => x.onclick = () => { readAll(); ST.body.sex = x.dataset.sx; sh.querySelectorAll("[data-sx]").forEach(y => y.setAttribute("aria-pressed", y === x)); live(); });
@@ -1555,7 +1586,7 @@ addEventListener("hashchange", recipeFromHash);
   }
   // A new day starts at midnight even if the app stays open.
   let lastToday = S.dayKey(new Date());
-  setInterval(() => { const k = S.dayKey(new Date()); if (k !== lastToday) { if (cur === lastToday) { cur = k; if (ST.onboarded && !sheetEl) renderMain(); } lastToday = k; } }, 60000);
+  setInterval(() => { const k = S.dayKey(new Date()); if (k !== lastToday) { updBadge(); if (cur === lastToday) { cur = k; if (ST.onboarded && !sheetEl) renderMain(); } lastToday = k; } }, 60000);
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
     // A new version takes over in the background. Reload into it the moment nobody would notice:
     // right away if nothing is open, otherwise the next time the app goes to the background.
@@ -1566,6 +1597,5 @@ addEventListener("hashchange", recipeFromHash);
     navigator.serviceWorker.register("sw.js").then(remDaily).catch(() => {});
     navigator.serviceWorker.addEventListener("message", e => { if (e.data?.go) { closeSheet(true); goTo(e.data.go); } });
   }
-  const go = location.hash.match(/^#go=(drinks|weight)$/);
-  if (go) { history.replaceState(null, "", location.pathname + location.search); setTimeout(() => goTo(go[1]), 400); }
+  goFromHash();
 })();
