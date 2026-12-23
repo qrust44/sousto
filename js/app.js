@@ -247,6 +247,9 @@ const SUPPORT = {
   ln: "lno1zrxq8pjw7qjlm68mtp7e3yvxee4y5xrgjhhyf2fxhlphpckrvevh50u0qf8wf4dr6hkqmts2jhgcpwdnfqpcraqlqqwqqjk7s42kkpkn8n5jyqsrgzxysd2hzugpf3n3v3vj4zccx5nl9xp54lshmfzvna29kjn2gx5sqvchwf4kwq4lnlh5cn5zmdhherp30zje34wzvhm3252aty7mv6ly3sslpwxmreafwe9sgcw8uq2wy66mereeqtlxwj92lucxztn8hpph78mg3mka9cevx8ghneelfws8vq7c20qlkqqstprv3gz5ewcy5sage5cc05n9yq",
   xmr: "88o72i7Kh4nXmn4V6BA5sFc8zXgGzRp5CGmpEByrwvv6Dcmt3yEtfYXfVssFcgQpZRZvhoqNBDXdkYFj7MGzhfnjHdg49Rv"
 };
+// Version, state and code: under "Made by" everywhere it shows. Keep STATE true to where the app is (Hrot's rule).
+const STATE = "stLive";
+const verHTML = () => `<span class="ver">${t("version")} ${VERSION} · <i class="st"></i>${t(STATE)} · <a href="https://github.com/qrust44/sousto" target="_blank" rel="noopener">${t("srcGh")}</a></span>`;
 const creditsHTML = () => `<div class="credits"><a class="made" href="https://hrot.org/" target="_blank" rel="noopener">${t("madeBy")} <img src="icons/hrot-star.svg" width="17" height="23" alt=""> Hrot ${t("and")} Claude</a><button class="supbtn" data-support>${t("support")}</button></div>`;
 function openSupport() {
   const pay = [["bmc", "Buy Me a Coffee", "☕ " + t("supBmc")], ["liberapay", "Liberapay", "♥ " + t("supLp")]];
@@ -293,7 +296,7 @@ function renderDesk() {
         <div class="url">${esc(url.replace(/^https?:\/\//, ""))}</div>
       </div><button class="link" id="anyway">${t("desktopAnyway")}</button></div>
     </section>
-    <footer class="dk-f">${creditsHTML()}<span>${t("deskFoot")}</span></footer></div>`;
+    <footer class="dk-f">${creditsHTML()}<span>${verHTML()} · ${t("deskFoot")}</span></footer></div>`;
   app.querySelectorAll("[data-l]").forEach(b => b.onclick = () => { setLang(b.dataset.l); ST.lang = b.dataset.l; saveST(); render(); });
   bindSupport(app);
   $("#anyway").onclick = () => { sessionStorage.setItem("sousto-desk", "1"); document.body.classList.remove("deskmode"); render(); };
@@ -1445,7 +1448,7 @@ function openSettings() {
       <button class="btn ghost small" id="send">${t("transfer")}</button><p class="small" style="margin:-4px 0 0">${t("transferS")}</p>
       <button class="btn ghost small" id="csv">${t("csv")}</button>
       <button class="btn ghost small" id="wipe" style="color:var(--ras)">${t("wipe")}</button></div>
-    ${creditsHTML()}<p class="small">${t("offAttr")} · ${t("version")} ${VERSION}</p>`, `<button class="btn" id="s-ok">${t("save")}</button>`);
+    ${creditsHTML()}<p class="small">${verHTML()}<br>${t("offAttr")}</p>`, `<button class="btn" id="s-ok">${t("save")}</button>`);
   bindSupport(sh);
   const readProfile = () => {
     readBody(sh, ST.body);
