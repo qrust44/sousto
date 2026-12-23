@@ -13,8 +13,11 @@
 //
 // And: Sousto's own shared foods. POST /food saves a food someone typed in (with or without a barcode)
 // so everyone finds it; GET /foods?q=... searches them, GET /foods?code=... looks up a barcode.
-// Table foods; food_sent(day, who, n) caps how many one address adds a day. A bad entry is hidden by
-// setting hidden = 1 (D1 console), it then never shows again and the same name can't be added again.
+// Table foods; food_sent(day, who, n) caps how many one address adds a day. foods.hidden: 0 shown,
+// 1 hidden by the moderator (never shows again, the same name can't be added again), 2 checked and fine
+// (reports no longer hide it), 3 hidden by reports until checked.
+// POST /report {id, why} is "Report a mistake" in the app (food_reports, one per address and food); REPORTS_HIDE
+// different addresses hide a food. /mod is the moderation page (secret MOD_KEY, sent as a Bearer token).
 //
 // And: backups with a code (POST /bk). The phone encrypts the backup with a key from the code before
 // sending it; here it is just ciphertext under a hash. Tables backups, backup_parts, bk_sent.
@@ -161,7 +164,7 @@ async function addFood(env, req, b, origin, ctx) {
   const day = new Date().toISOString().slice(0, 10), who = await sha(req.headers.get("CF-Connecting-IP") || "?");
   const key = fold(p.name + " " + p.brand);
   const same = await env.DB.prepare("SELECT id, hidden FROM foods WHERE " + (p.code ? "code = ?" : "skey = ? AND code = ''")).bind(p.code || key).first();
-  if (same) return same.hidden ? json({ error: "product" }, 400, origin) : json({ ok: true, id: same.id, known: true }, 200, origin);
+  if (same) return same.hidden === 1 || same.hidden === 3 ? json({ error: "product" }, 400, origin) : json({ ok: true, id: same.id, known: true }, 200, origin);
   const used = await env.DB.prepare("SELECT n FROM food_sent WHERE day = ? AND who = ?").bind(day, who).first();
   if ((used?.n || 0) >= ADD_PER_DAY) return json({ error: "limit" }, 429, origin);
   const n = p.n;
@@ -177,16 +180,95 @@ async function findFoods(env, url, origin) {
   const headers = { "Content-Type": "application/json", "Cache-Control": "public, max-age=60", ...cors(origin) };
   if (code != null) {
     if (!eanOk(code)) return new Response("[]", { headers });
-    const r = await env.DB.prepare("SELECT " + COLS + " FROM foods WHERE code = ? AND hidden = 0").bind(code).first();
+    const r = await env.DB.prepare("SELECT " + COLS + " FROM foods WHERE code = ? AND hidden IN (0, 2)").bind(code).first();
     return new Response(JSON.stringify(r ? [toFood(r)] : []), { headers });
   }
   // At most 5 words of up to 30 letters; "%" would be a wildcard in LIKE, so it's left out of the search.
   const words = fold(String(url.searchParams.get("q") || "").slice(0, 100)).replace(/%/g, " ").split(" ").filter(w => w.length >= 2).slice(0, 5).map(w => stem(w.slice(0, 30)));
   if (!words.length) return new Response("[]", { headers });
-  const rows = (await env.DB.prepare("SELECT " + COLS + " FROM foods WHERE hidden = 0 AND " + words.map(() => "skey LIKE ?").join(" AND ") + " ORDER BY (skey LIKE ?) DESC, length(name) LIMIT 20")
+  const rows = (await env.DB.prepare("SELECT " + COLS + " FROM foods WHERE hidden IN (0, 2) AND " + words.map(() => "skey LIKE ?").join(" AND ") + " ORDER BY (skey LIKE ?) DESC, length(name) LIMIT 20")
     .bind(...words.map(w => "%" + w + "%"), words[0] + "%").all()).results;
   return new Response(JSON.stringify(rows.map(toFood)), { headers });
 }
+
+/* ---------- reports and moderation ---------- */
+const REPORTS_HIDE = 3, REPORTS_PER_DAY = 40, WHY = ["kcal", "name", "dup", "spam", "other"];
+async function report(env, req, b, origin) {
+  const id = b?.id, why = WHY.includes(b?.why) ? b.why : "other";
+  if (!Number.isInteger(id) || id < 1) return json({ error: "id" }, 400, origin);
+  const who = await sha(req.headers.get("CF-Connecting-IP") || "?"), now = Date.now();
+  const f = await env.DB.prepare("SELECT hidden FROM foods WHERE id = ?").bind(id).first();
+  if (!f) return json({ error: "id" }, 404, origin);
+  const used = await env.DB.prepare("SELECT COUNT(*) AS n FROM food_reports WHERE who = ? AND created > ?").bind(who, now - 864e5).first();
+  if ((used?.n || 0) >= REPORTS_PER_DAY) return json({ error: "limit" }, 429, origin);
+  await env.DB.prepare("INSERT INTO food_reports (food, who, why, created) VALUES (?, ?, ?, ?) ON CONFLICT(food, who) DO UPDATE SET why = excluded.why").bind(id, who, why, now).run();
+  if (f.hidden === 0) {
+    const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM food_reports WHERE food = ?").bind(id).first())?.n || 0;
+    if (n >= REPORTS_HIDE) await env.DB.prepare("UPDATE foods SET hidden = 3 WHERE id = ? AND hidden = 0").bind(id).run();
+  }
+  return json({ ok: true }, 200, origin);
+}
+// The moderation page and its two calls. Same-origin (the page is served from here), so no CORS.
+async function modOk(env, req) {
+  const k = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/, "");
+  if (!env.MOD_KEY || k.length < 20) return false;
+  const [a, b] = await Promise.all([sha(k), sha(env.MOD_KEY)]);
+  return a === b;
+}
+async function mod(env, req, url) {
+  const H = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer" };
+  if (req.method === "GET" && url.pathname === "/mod") return new Response(MOD_PAGE, { headers: { ...H, "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'" } });
+  if (req.method !== "POST") return new Response("method", { status: 405, headers: H });
+  if (!(await modOk(env, req))) return new Response(JSON.stringify({ error: "key" }), { status: 401, headers: { ...H, "Content-Type": "application/json" } });
+  const out = o => new Response(JSON.stringify(o), { headers: { ...H, "Content-Type": "application/json" } });
+  if (url.pathname === "/mod/list") {
+    const rep = (await env.DB.prepare("SELECT f.id, f.code, f.name, f.brand, f.lang, f.kcal, f.p, f.c, f.f, f.serving, f.hidden, f.created, COUNT(r.food) AS n, GROUP_CONCAT(r.why) AS why FROM foods f JOIN food_reports r ON r.food = f.id WHERE f.hidden IN (0, 3) GROUP BY f.id ORDER BY f.hidden DESC, n DESC LIMIT 200").all()).results;
+    const fresh = (await env.DB.prepare("SELECT id, code, name, brand, lang, kcal, p, c, f, serving, hidden, created FROM foods WHERE hidden = 0 ORDER BY id DESC LIMIT 100").all()).results;
+    const tot = await env.DB.prepare("SELECT COUNT(*) AS all_, SUM(hidden IN (0, 2)) AS shown, SUM(hidden = 3) AS waiting FROM foods").first();
+    return out({ rep, fresh, tot });
+  }
+  if (url.pathname === "/mod/set") {
+    let b; try { b = await req.json(); } catch (_) { return out({ error: "json" }); }
+    const st = { ok: 2, hide: 1, show: 0 }[b?.do];
+    if (!Number.isInteger(b?.id) || st == null) return out({ error: "do" });
+    await env.DB.batch([env.DB.prepare("UPDATE foods SET hidden = ? WHERE id = ?").bind(st, b.id), env.DB.prepare("DELETE FROM food_reports WHERE food = ?").bind(b.id)]);
+    return out({ ok: true });
+  }
+  return new Response("path", { status: 404, headers: H });
+}
+const MOD_PAGE = `<!DOCTYPE html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Sousto · schvalování</title>
+<style>:root{color-scheme:light dark;--pick:#22351c;--pis:#b5d06a;--ras:#d6335a;--line:#dfe5cf;--soft:#eef3e2}
+@media (prefers-color-scheme:dark){:root{--line:#3e5836;--soft:#314b2a;--ras:#ff86a1}body{background:#22351c;color:#f1f5e6}}
+body{font:16px/1.5 system-ui,sans-serif;max-width:760px;margin:0 auto;padding:16px}h1{font-size:22px}h2{font-size:18px;margin-top:28px}
+.f{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:10px 0;display:grid;gap:6px}.f b{font-size:17px}.m{opacity:.75;font-size:14px}
+.r{display:flex;gap:8px;flex-wrap:wrap}button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:8px 14px;background:var(--soft);color:inherit;cursor:pointer}
+button.ok{background:var(--pick);color:var(--pis)}button.no{background:var(--ras);color:#fff}.w{color:var(--ras);font-weight:700}input{font:inherit;padding:10px;border-radius:10px;border:2px solid var(--line);width:100%;box-sizing:border-box}</style></head>
+<body><h1>Sousto · potraviny od lidí</h1><div id="k" hidden><p>Klíč pro schvalování:</p><input id="key" type="password" autocomplete="current-password"><p><button class="ok" id="go">Otevřít</button></p></div><div id="out"></div>
+<script>
+const W = { kcal: "čísla nesedí", name: "název nebo značka", dup: "dvakrát", spam: "není to jídlo / sprosté", other: "něco jiného" };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+let key = localStorage.getItem("modKey") || "";
+const call = (p, b) => fetch(p, { method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" }, body: JSON.stringify(b || {}) });
+const card = (f, rep) => '<div class="f"><b>' + esc(f.name) + (f.brand ? ' <span class="m">' + esc(f.brand) + '</span>' : '') + '</b>'
+  + '<span class="m">' + f.kcal + ' kcal · B ' + (f.p ?? "–") + ' · S ' + (f.c ?? "–") + ' · T ' + (f.f ?? "–") + ' na 100 g' + (f.serving ? ' · porce ' + f.serving + ' g' : '') + (f.code ? ' · kód ' + esc(f.code) : '') + ' · ' + esc(f.lang) + ' · ' + new Date(f.created).toLocaleDateString("cs-CZ") + '</span>'
+  + (rep ? '<span class="' + (f.hidden === 3 ? 'w' : 'm') + '">' + (f.hidden === 3 ? 'Skryto, čeká na tebe. ' : '') + 'Nahlášeno ' + f.n + '×: ' + esc([...new Set(String(f.why || "").split(","))].map(w => W[w] || w).join(", ")) + '</span>' : '')
+  + '<div class="r"><button class="ok" data-id="' + f.id + '" data-do="ok">V pořádku</button><button class="no" data-id="' + f.id + '" data-do="hide">Smazat (skrýt navždy)</button></div></div>';
+async function load() {
+  const r = await call("/mod/list");
+  if (r.status === 401) { localStorage.removeItem("modKey"); document.getElementById("k").hidden = false; document.getElementById("out").innerHTML = key ? "<p class=w>Klíč nesedí.</p>" : ""; return; }
+  document.getElementById("k").hidden = true;
+  const j = await r.json();
+  document.getElementById("out").innerHTML = '<p class="m">Celkem ' + (j.tot.all_ || 0) + ' potravin, vidět ' + (j.tot.shown || 0) + ', čeká ' + (j.tot.waiting || 0) + '.</p>'
+    + '<h2>Nahlášené</h2>' + (j.rep.length ? j.rep.map(f => card(f, true)).join("") : '<p class="m">Nic nahlášeného.</p>')
+    + '<h2>Nejnovější</h2>' + (j.fresh.length ? j.fresh.map(f => card(f, false)).join("") : '<p class="m">Zatím nic.</p>');
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest("button[data-do]"); if (!b) return;
+  b.disabled = true; await call("/mod/set", { id: +b.dataset.id, do: b.dataset.do }); load();
+});
+document.getElementById("go").onclick = () => { key = document.getElementById("key").value.trim(); localStorage.setItem("modKey", key); load(); };
+load();
+</script></body></html>`;
 
 /* ---------- backups with a code ---------- */
 // POST /bk {t, op: "put" | "get" | "del", d}. t is 64 hex characters the phone derives from the code;
@@ -243,6 +325,7 @@ async function handle(req, env, ctx) {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin) });
   if (req.method === "GET" && url.pathname === "/") return new Response("Sousto reminders. Nothing to see here.", { headers: { "Content-Type": "text/plain" } });
   if (req.method === "GET" && url.pathname === "/foods") return findFoods(env, url, origin);
+  if (url.pathname === "/mod" || url.pathname.startsWith("/mod/")) return mod(env, req, url);
   if (req.method !== "POST") return json({ error: "method" }, 405, origin);
   if (!ORIGINS.includes(origin)) return json({ error: "origin" }, 403, origin);
   if (url.pathname === "/bk") return backup(env, req, origin);
@@ -250,6 +333,7 @@ async function handle(req, env, ctx) {
   let b; try { b = await req.json(); } catch (_) { return json({ error: "json" }, 400, origin); }
   if (url.pathname === "/off") return sendOff(env, req, b, origin);
   if (url.pathname === "/food") return addFood(env, req, b, origin, ctx);
+  if (url.pathname === "/report") return report(env, req, b, origin);
   const sub = cleanSub(b?.sub); if (!sub) return json({ error: "sub" }, 400, origin);
   const id = await sha(sub.endpoint);
 

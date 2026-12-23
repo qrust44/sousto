@@ -7,7 +7,7 @@ import * as C from "./cloud.js";
 import { loadPack, findCode, searchPack } from "./offline.js";
 import { makeGuide } from "./guide.js";
 
-const VERSION = "1.21.0";
+const VERSION = "1.22.0";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -187,7 +187,7 @@ const searchWords = text => norm(text).split(/[\s,]+/).filter(Boolean).map(w => 
   return st.length >= 4 ? st : w;
 });
 // Foods other people saved in Sousto (Sousto's server). Barcode ones keep their barcode, the rest get "s:<id>".
-const fromSousto = f => ({ code: f.code || "s:" + f.id, src: "sousto", name: String(f.name || "").slice(0, 120), brand: String(f.brand || "").slice(0, 80),
+const fromSousto = f => ({ code: f.code || "s:" + f.id, src: "sousto", sid: Number.isInteger(f.id) ? f.id : null, name: String(f.name || "").slice(0, 120), brand: String(f.brand || "").slice(0, 80),
   per: cleanN(f.per || {}), serving: num(f.serving, 0, 5000, null) || null });
 // The server checks what it stores, but the app doesn't take numbers no label could have either.
 const saneFood = f => isObj(f) && f.name && isObj(f.per) && Number.isFinite(+f.per.kcal) && +f.per.kcal >= 0 && +f.per.kcal <= 900
@@ -198,7 +198,24 @@ async function searchSousto(text, signal) {
   const j = await r.json();
   return (Array.isArray(j) ? j : []).filter(saneFood).map(fromSousto);
 }
-const prodItem = p => ({ ref: "p:" + p.code, name: p.name, sub: p.brand || "", per: p.per, portions: p.serving ? [{ g: p.serving, label: t("serving") }] : [] });
+const prodItem = p => ({ ref: "p:" + p.code, name: p.name, sub: p.brand || "", per: p.per, portions: p.serving ? [{ g: p.serving, label: t("serving") }] : [], sid: p.src === "sousto" && Number.isInteger(p.sid) ? p.sid : null });
+// A food someone else saved for everyone can be wrong: "Report a mistake" tells Sousto's server. After a few
+// reports from different people it hides until it's checked (the moderation page, mod.html).
+function openReport(item) {
+  const R = ["kcal", "name", "dup", "spam", "other"];
+  const sh = openSheet(t("repT"), `<p class="sub" style="margin:-8px 0 0">${esc(item.name)}${item.sub ? " · " + esc(item.sub) : ""}</p><p class="small">${t("repS")}</p>
+    <div class="list" role="radiogroup">${R.map((r, i) => `<label class="chk"><input type="radio" name="rep" value="${r}" ${i ? "" : "checked"}> ${t("rep_" + r)}</label>`).join("")}</div>`,
+    `<button class="btn" id="rp-ok">${t("repSend")}</button>`);
+  sh.querySelector("#rp-ok").onclick = async () => {
+    const why = sh.querySelector("input[name=rep]:checked")?.value || "other";
+    try {
+      const r = await fetch(PUSH_URL + "/report", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: item.sid, why }) });
+      if (!r.ok) throw new Error(r.status);
+      const rep = S.get("reported", []); S.set("reported", [...(Array.isArray(rep) ? rep : []), item.sid].slice(-500));
+      closeSheet(); toast(t("repDone"));
+    } catch (_) { toast(t("offline")); }
+  };
+}
 
 /* ---------- toast ---------- */
 let toastT = 0;
@@ -301,7 +318,7 @@ function renderDesk() {
         <div class="url">${esc(url.replace(/^https?:\/\//, ""))}</div>
       </div><button class="link" id="anyway">${t("desktopAnyway")}</button></div>
     </section>
-    <footer class="dk-f">${creditsHTML()}<span>${verHTML()} · ${t("deskFoot")}</span></footer></div>`;
+    <footer class="dk-f">${creditsHTML()}<span>${verHTML()} · ${t("deskFoot")} · <a href="./kalorie/">${t("calPages")}</a></span></footer></div>`;
   app.querySelectorAll("[data-l]").forEach(b => b.onclick = () => { setLang(b.dataset.l); ST.lang = b.dataset.l; saveST(); render(); });
   bindSupport(app);
   $("#anyway").onclick = () => { sessionStorage.setItem("sousto-desk", "1"); document.body.classList.remove("deskmode"); render(); };
@@ -517,9 +534,11 @@ function openAmount(item, opts = {}) {
     <input id="a-r" type="range" min="0" max="${maxG}" step="1" value="${g}" aria-label="${t("gramsLabel")}">
     ${n.length ? `<div class="mini" id="a-n"></div>` : ""}
     ${pick ? "" : `<div class="fld"><span>${t("meal")}</span><div class="pills">${["b", "l", "d", "s"].map(m => `<button class="pill" data-m="${m}" aria-pressed="${m === meal}">${t("meal_" + m)}</button>`).join("")}</div></div>`}
-    ${rec ? `<button class="link" id="a-rec" style="justify-self:start">${t("editOwn")}</button>` : ""}`,
+    ${rec ? `<button class="link" id="a-rec" style="justify-self:start">${t("editOwn")}</button>` : ""}
+    ${item.sid && !pick && !e ? (S.get("reported", []).includes?.(item.sid) ? `<p class="small" style="margin:0">${t("repAlready")}</p>` : `<button class="link small" id="a-rep" style="justify-self:start">${t("repBtn")}</button>`) : ""}`,
     e ? `<div class="row2"><button class="btn ghost small" id="a-del" style="flex:none">${t("del")}</button><button class="btn" id="a-ok">${t("save")}</button></div>` : `<button class="btn" id="a-ok">${pick ? t("addToRecipe") : t("add")}</button>`, head);
   const ar = sh.querySelector("#a-rec"); if (ar) ar.onclick = () => openRecipe(structuredClone(rec));
+  const rp = sh.querySelector("#a-rep"); if (rp) rp.onclick = () => openReport(item);
   const gi = sh.querySelector("#a-g"), ri = sh.querySelector("#a-r");
   const upd = (from) => {
     g = num(from === "r" ? ri.value : gi.value, 0, MAX_G, 0);
@@ -708,7 +727,7 @@ function openSearch(opts = {}) {
       if (online.length) online.forEach((it, j) => html += row(it, all.length + cm.length + j));
       else html += `<p class="small">${t(shops.state === "wait" ? "shopsWait" : shops.state === "err" ? "shopsErr" : "shopsNone")}</p>`;
       html += `<p class="small">${t("shopsNote")}</p>`;
-    } else if (!all.length) html = `<p class="sub">${t("noResults")}</p>`;
+    } else if (!all.length) html = `<p class="sub">${t("noResults")}</p><p class="small"><a href="./kalorie/" target="_blank" rel="noopener">${t("calPages")}</a></p>`;
     res.innerHTML = html;
     res.querySelectorAll("[data-i]").forEach(b => b.onclick = () => {
       const it = items[+b.dataset.i];
@@ -1135,6 +1154,7 @@ function openProgress() {
          <div class="row2 wrap"><button class="btn small" id="t-yes">${t("tuneYes", { n: fmt(ti.newRest) })}</button><button class="btn ghost small" id="t-no">${t("tuneNo")}</button></div>`;
     box.innerHTML = `
       <div class="card streak"><span class="sk">${LOGO("ib")}</span><div><b>${sk ? plural(sk, "days") + " " + t("inRow") : t("streak0")}</b><small>${best > sk ? t("bestS", { n: plural(best, "days") }) + " · " : ""}${t("streakNote")}</small></div></div>
+      <button class="btn ghost small" id="recap">${IC.photo}${t("recapBtn")}</button>
       <div class="card"><div class="ch"><h3>${wkLabel}</h3><div class="nav"><button class="icon sm" id="wk-p" aria-label="−7">${IC.left}</button><button class="icon sm" id="wk-n" aria-label="+7" ${wkOff ? "" : "disabled"}>${IC.right}</button></div></div>
         <div class="wk">${bars}</div>
         <p class="small" style="margin:0">${stats.map(esc).join(" · ")}</p></div>
@@ -1145,6 +1165,7 @@ function openProgress() {
         <p class="small" style="margin:0">${t("wHint")}</p>
         ${wl.length ? `<details ${wOpen ? "open" : ""} id="w-det"><summary class="small">${t("wEntries")}</summary><div class="list">${[...wl].reverse().slice(0, 60).map(p => `<div class="wrow"><span>${esc(S.parseDay(p.k).toLocaleDateString(lc, { day: "numeric", month: "short", year: "numeric" }))}</span><b>${fmtW(p.v)}</b><button class="icon sm" data-wdel="${p.k}" aria-label="${t("del")}">${IC.x}</button></div>`).join("")}</div></details>` : ""}</div>
       <div class="card"><h3>${t("tuneT")}</h3>${tuneHTML}${ST.adj && ST.auto ? `<button class="link" id="t-reset" style="justify-self:start;padding:4px 0">${t("tuneReset")}</button>` : ""}</div>`;
+    box.querySelector("#recap").onclick = openRecap;
     box.querySelector("#wk-p").onclick = () => { wkOff = Math.min(wkOff + 1, 520); draw(); };
     box.querySelector("#wk-n").onclick = () => { wkOff = Math.max(0, wkOff - 1); draw(); };
     const wi = box.querySelector('[data-u="win"]');
@@ -1155,6 +1176,93 @@ function openProgress() {
     const yes = box.querySelector("#t-yes"); if (yes) yes.onclick = () => { applyTune(ti); toast(t("tuneDone")); draw(); renderMain(); };
     const no = box.querySelector("#t-no"); if (no) no.onclick = () => { ST.snooze = addDays(todayKey(), 7); saveST(); draw(); renderMain(); };
     const rs = box.querySelector("#t-reset"); if (rs) rs.onclick = () => { ST.adj = 0; applyAuto(); saveST(); toast(t("tuneDone")); draw(); renderMain(); };
+  };
+  draw();
+}
+
+/* ---------- month and year in review ---------- */
+// The numbers of a month or a year, and a picture of them to share (canvas, Web Share with a file, or a download).
+// Everything is worked out here in the phone. Weight shows only as a change, and only when asked for.
+function recapData(kind, off) {
+  const now = new Date(), y = now.getFullYear() - (kind === "y" ? off : 0);
+  const start = kind === "y" ? new Date(y, 0, 1) : new Date(now.getFullYear(), now.getMonth() - off, 1);
+  const end = kind === "y" ? new Date(y, 11, 31) : new Date(start.getFullYear(), start.getMonth() + 1, 0);
+  const last = S.dayKey(end) < todayKey() ? S.dayKey(end) : todayKey(), first = S.dayKey(start), ks = [];
+  for (let k = first; k <= last; k = addDays(k, 1)) ks.push(k);
+  const rows = ks.map(k => { const d = day(k), on = d.items.length > 0, sm = on ? sumDay(k) : null, g = goalKcal(k); return { k, on, s: sm, g, r: on ? sm.kcal / g : 0 }; });
+  const on = rows.filter(r => r.on), avg = f => on.length ? on.reduce((a, r) => a + f(r), 0) / on.length : 0;
+  let best = 0, run = 0; for (const r of rows) { run = r.on ? run + 1 : 0; best = Math.max(best, run); }
+  const count = new Map();
+  for (const k of ks) for (const e of day(k).items) { const n = e.name.trim(); if (n && n !== "?") count.set(n, (count.get(n) || 0) + 1); }
+  const top = [...count].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([n]) => n);
+  const tw = trend(wList()).filter(p => p.k >= first && p.k <= last);
+  const wDiff = tw.length >= 2 && tw.at(-1).t - tw[0].t >= 7 ? tw.at(-1).tr - tw[0].tr : null;
+  const lc = getLang() === "cs" ? "cs-CZ" : "en-GB";
+  const title = kind === "y" ? t("rYear", { y }) : (s => s.charAt(0).toUpperCase() + s.slice(1))(start.toLocaleDateString(lc, { month: "long", year: "numeric" }));
+  // The bars: each day of a month, each week of a year (the average of its logged days).
+  let bars = rows.map(r => r.r);
+  if (kind === "y") { bars = []; for (let i = 0; i < rows.length; i += 7) { const w = rows.slice(i, i + 7).filter(r => r.on); bars.push(w.length ? w.reduce((a, r) => a + r.r, 0) / w.length : 0); } }
+  return { kind, title, total: rows.length, logged: on.length, avgK: avg(r => r.s.kcal), avgG: avg(r => r.g), inT: on.filter(r => Math.abs(r.r - 1) <= .1).length,
+    avgP: tracked(ST.track).includes("p") ? avg(r => r.s.p) : null, best, top, wDiff, bars, done: S.dayKey(end) < todayKey() };
+}
+async function recapImage(R, showW) {
+  const W = 1080, H = 1350, P = 80, c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d"), C = { bg: "#22351c", card: "#2a4023", ink: "#f1f5e6", mut: "#c8d4bc", pis: "#b5d06a", ras: "#ff86a1", line: "#3e5836" };
+  await Promise.all(["700 64px Unbounded", "400 30px Figtree", "700 30px Figtree"].map(f => document.fonts.load(f).catch(() => {})));
+  const H1 = "Unbounded, Figtree, sans-serif", TX = "Figtree, system-ui, sans-serif";
+  const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
+  const fit = (txt, w) => { if (g.measureText(txt).width <= w) return txt; while (txt.length > 1 && g.measureText(txt + "…").width > w) txt = txt.slice(0, -1); return txt.trimEnd() + "…"; };
+  g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+  const wm = new Image(); wm.src = "./icons/wordmark-light.svg";
+  try { await wm.decode(); g.drawImage(wm, P, P, 52 * wm.naturalWidth / wm.naturalHeight || 268, 52); } catch (_) { g.fillStyle = C.ink; g.font = `700 48px ${H1}`; g.fillText("sousto", P, P + 44); }
+  g.fillStyle = C.pis; g.font = `700 76px ${H1}`; g.fillText(fit(R.title, W - 2 * P), P, 250);
+  g.fillStyle = C.mut; g.font = `400 34px ${TX}`; g.fillText(t("rSub"), P, 302);
+  const st = [[t("rDays"), t("rOf", { a: R.logged, b: R.total })], [t("rAvg"), fmt(R.avgK) + " kcal", t("rGoal", { n: fmt(R.avgG) })], [t("rIn"), t("rOf", { a: R.inT, b: R.logged }), t("rInS")], [t("rBest"), plural(R.best, "days")]];
+  if (R.avgP != null) st.push([t("rP"), fmt(R.avgP) + " g"]);
+  if (showW && R.wDiff != null) st.push([t("rW"), (R.wDiff > .05 ? "+" : R.wDiff < -.05 ? "−" : "±") + fmtWd(Math.abs(R.wDiff))]);
+  const bw = (W - 2 * P - 24) / 2, bh = 168;
+  st.slice(0, 6).forEach(([l, v, sub], i) => {
+    const x = P + (i % 2) * (bw + 24), y = 350 + Math.floor(i / 2) * (bh + 24);
+    g.fillStyle = C.card; rr(x, y, bw, bh, 32);
+    g.fillStyle = C.mut; g.font = `400 30px ${TX}`; g.fillText(fit(l, bw - 64), x + 32, y + 52);
+    g.fillStyle = C.ink; g.font = `700 54px ${H1}`; g.fillText(fit(v, bw - 64), x + 32, y + 122);
+    if (sub) { g.font = `700 54px ${H1}`; const vw2 = Math.min(g.measureText(v).width, bw - 64); g.fillStyle = C.mut; g.font = `400 26px ${TX}`; if (x + 32 + vw2 + 16 + g.measureText(sub).width < x + bw - 24) g.fillText(sub, x + 32 + vw2 + 16, y + 122); }
+  });
+  // Bars: the target is the line; over 110 % in raspberry, like in the app's week.
+  const rowsN = Math.ceil(Math.min(st.length, 6) / 2), cy = 350 + rowsN * (bh + 24) + 30, ch = Math.max(150, 1150 - cy), MAXR = 1.3, n = R.bars.length, gap = n > 40 ? 4 : 6, cw = (W - 2 * P - gap * (n - 1)) / n;
+  g.fillStyle = C.line; g.fillRect(P, cy + ch - ch / MAXR, W - 2 * P, 3);
+  R.bars.forEach((r, i) => { const h = r ? Math.max(8, Math.min(r / MAXR, 1) * ch) : 6; g.fillStyle = r ? (r > 1.1 ? C.ras : C.pis) : C.line; rr(P + i * (cw + gap), cy + ch - h, cw, h, Math.min(8, cw / 2)); });
+  if (R.top.length) { g.fillStyle = C.mut; g.font = `400 30px ${TX}`; const l = t("rTop") + ": "; g.fillText(l, P, 1222); const lw = g.measureText(l).width; g.fillStyle = C.ink; g.font = `700 30px ${TX}`; g.fillText(fit(R.top.join(", "), W - 2 * P - lw), P + lw, 1222); }
+  g.fillStyle = C.mut; g.font = `400 28px ${TX}`; g.fillText("sousto.hrot.org", P, 1290);
+  g.textAlign = "right"; g.fillText(t("tagline").split(/[.,]/)[0], W - P, 1290);
+  return new Promise(r => c.toBlob(r, "image/png"));
+}
+function openRecap() {
+  let kind = "m", off = 0, showW = false, url = null, blob = null;
+  const sh = openSheet(t("recapBtn"), `<div class="seg" role="group"><button data-k="m" aria-pressed="true">${t("recapM")}</button><button data-k="y" aria-pressed="false">${t("recapY")}</button></div>
+    <div class="ch rc-nav"><button class="icon sm" id="rc-p" aria-label="−1">${IC.left}</button><b id="rc-t"></b><button class="icon sm" id="rc-n" aria-label="+1">${IC.right}</button></div>
+    <div id="rc-box" class="rc-box"></div>
+    <label class="chk"><input type="checkbox" id="rc-w"> ${t("rWShow")}</label>`,
+    `<div class="row2">${navigator.canShare ? `<button class="btn" id="rc-sh">${t("rShare")}</button>` : ""}<a class="btn ${navigator.canShare ? "ghost" : ""}" id="rc-dl" download="sousto.png">${t("rSave")}</a></div>`);
+  const box = sh.querySelector("#rc-box"), dl = sh.querySelector("#rc-dl"), shb = sh.querySelector("#rc-sh");
+  let R = null;
+  const draw = async () => {
+    R = recapData(kind, off);
+    sh.querySelector("#rc-t").textContent = R.title; sh.querySelector("#rc-n").disabled = off === 0;
+    sh.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === kind));
+    if (!R.logged) { box.innerHTML = `<p class="sub">${t("rNone")}</p>`; dl.hidden = true; if (shb) shb.hidden = true; return; }
+    const my = R; blob = await recapImage(R, showW); if (my !== R) return;
+    if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(blob);
+    box.innerHTML = `<img src="${url}" alt="${esc(R.title)}: ${esc(t("rDays"))} ${R.logged}, ${esc(t("rAvg"))} ${fmt(R.avgK)} kcal">`;
+    dl.hidden = false; dl.href = url; dl.download = `sousto-${R.title.toLowerCase().replace(/\s+/g, "-")}.png`; if (shb) shb.hidden = false;
+  };
+  sh.querySelectorAll(".seg button").forEach(b => b.onclick = () => { kind = b.dataset.k; off = 0; draw(); });
+  sh.querySelector("#rc-p").onclick = () => { off = Math.min(off + 1, kind === "y" ? 20 : 240); draw(); };
+  sh.querySelector("#rc-n").onclick = () => { off = Math.max(0, off - 1); draw(); };
+  sh.querySelector("#rc-w").onchange = e => { showW = e.target.checked; draw(); };
+  if (shb) shb.onclick = async () => {
+    const f = new File([blob], dl.download, { type: "image/png" });
+    if (navigator.canShare({ files: [f] })) navigator.share({ files: [f], text: t("rTxt", { p: R.title }) }).catch(() => {}); else dl.click();
   };
   draw();
 }
@@ -1571,6 +1679,7 @@ function openSettings() {
       <button class="btn ghost small" id="send">${t("transfer")}</button><p class="small" style="margin:-4px 0 0">${t("transferS")}</p>
       <button class="btn ghost small" id="csv">${t("csv")}</button>
       <button class="btn ghost small" id="wipe" style="color:var(--ras)">${t("wipe")}</button></div>
+    <p class="small"><a href="./kalorie/" target="_blank" rel="noopener">${t("calPages")}</a></p>
     ${creditsHTML()}<p class="small">${verHTML()}<br>${t("offAttr")}</p>`, `<button class="btn" id="s-ok">${t("save")}</button>`);
   bindSupport(sh);
   const readProfile = () => {

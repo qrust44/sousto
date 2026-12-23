@@ -453,3 +453,4 @@ details summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
 .pf-ph .small{margin:0}
 .inp input.filled{background:var(--soft)}
 #sc-lab{margin-top:-4px}
+.rc-nav{justify-content:space-between;align-items:center}.rc-nav b{font-family:Unbounded,sans-serif}.rc-box img{display:block;width:100%;height:auto;border-radius:18px}.chk{display:flex;gap:10px;align-items:center;font-weight:700}.chk input{width:22px;height:22px;accent-color:var(--pick)}a.btn{text-decoration:none}a.btn[hidden]{display:none}
