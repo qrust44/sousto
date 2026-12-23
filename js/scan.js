@@ -52,6 +52,36 @@ async function makeDetector() {
   };
 }
 
+// A barcode in a photo (from the gallery, or shared into Sousto). The whole picture is searched, also turned
+// on its side and smaller, since a photo isn't framed like the live camera. Returns the code or null.
+export async function scanImage(file) {
+  const bmp = await createImageBitmap(file);
+  const cv = document.createElement("canvas"), g = cv.getContext("2d", { willReadFrequently: true });
+  const draw = (scale, rot) => {
+    const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
+    cv.width = rot ? h : w; cv.height = rot ? w : h;
+    g.save(); if (rot) { g.translate(h, 0); g.rotate(Math.PI / 2); } g.drawImage(bmp, 0, 0, w, h); g.restore();
+    return cv;
+  };
+  const big = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const tries = [[big, 0], [big, 1], [big / 2, 0], [big / 2, 1]];
+  if ("BarcodeDetector" in window) {
+    try {
+      const bd = new window.BarcodeDetector({ formats: FORMATS.filter(x => x) });
+      for (const [sc, rot] of tries) { const r = await bd.detect(draw(sc, rot)); const c = r.map(x => x.rawValue).find(validEAN); if (c) return c; }
+    } catch (_) {}
+  }
+  const Z = await loadZXing();
+  const hints = new Map();
+  hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.UPC_E]);
+  hints.set(Z.DecodeHintType.TRY_HARDER, true);
+  const reader = new Z.MultiFormatReader(); reader.setHints(hints);
+  for (const [sc, rot] of tries) {
+    try { const c = reader.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(draw(sc, rot))))).getText(); if (validEAN(c)) return c; } catch (_) {}
+  }
+  return null;
+}
+
 // Starts the camera in `video` and calls onCode(code) once with a valid barcode.
 // Returns a stop() function. Throws if the camera can't be opened.
 export async function startScan(video, onCode) {

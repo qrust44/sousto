@@ -1,12 +1,13 @@
 import { STR, t, setLang, getLang, fmt, fmt1, detectLang } from "./i18n.js";
 import { FOODS, norm, DIETS, fits, isFV, fvKind, IDEAS, ideaFits } from "./foods.js";
 import * as S from "./store.js";
-import { startScan, lookupOFF, searchOFF, validEAN } from "./scan.js";
+import { startScan, lookupOFF, searchOFF, validEAN, scanImage } from "./scan.js";
+import { readLabel } from "./label.js";
 import * as C from "./cloud.js";
 import { loadPack, findCode, searchPack } from "./offline.js";
 import { makeGuide } from "./guide.js";
 
-const VERSION = "1.20.1";
+const VERSION = "1.21.0";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -47,6 +48,7 @@ const IC = {
   drop: P('<path d="M12 3.5s6 6.4 6 10.6a6 6 0 0 1-12 0C6 9.9 12 3.5 12 3.5z"/>'),
   cart: P('<path d="M3 4h2.2l2.3 11h10.3L20 8H6.3"/><circle cx="9.5" cy="19.5" r="1.4"/><circle cx="16.5" cy="19.5" r="1.4"/>'),
   check: P('<path d="m5 12.5 4.5 4.5L19 7.5"/>'), copy: P('<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'),
+  photo: P('<rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>'),
   trash: P('<path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"/>'), edit: P('<path d="M4 20h4L19 9l-4-4L4 16z"/>'),
 };
 // The bitten ring. Bites are cut out with a mask, so it works in one colour on anything.
@@ -719,6 +721,7 @@ function openSearch(opts = {}) {
     if (!pick && RECIPE_RE.test(q.value)) { const r = await readRecipeLink(q.value); if (r) { closeSheet(true); return openPanev(r); } q.value = ""; toast(t("panevBad")); }
     draw();
   };
+  if (opts.q) q.value = opts.q;
   draw();
   const pv = sh.querySelector("#pv-paste"); if (pv) pv.onclick = pasteFromPanev;
   if (!pick) { sh.querySelector("#mk").onclick = () => openProductForm({ name: q.value.trim() }); sh.querySelector("#mkr").onclick = () => openRecipe({ name: q.value.trim(), portions: 1, parts: [] }); }
@@ -783,6 +786,8 @@ function openScan() {
   const sh = openSheet(t("scanT"), `
     <div class="cam" id="cam"><video id="vid" playsinline muted></video><div class="frame"></div></div>
     <div id="sc-msg" class="msg">${t("scanHint")}</div>
+    <div class="row2"><button class="btn ghost small" id="sc-ph">${IC.photo}${t("fromPhoto")}</button><input id="sc-file" type="file" accept="image/*" class="hide"></div>
+    <div id="sc-lab" class="hide"><button class="btn ghost small" id="sc-read">${t("readLabelBtn")}</button></div>
     <div class="fld"><span>${t("scanManual")}</span><div class="row2"><div class="inp"><input id="ean" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="${t("eanPh")}" maxlength="14"></div><button class="btn small" id="ean-go">${t("lookUp")}</button></div></div>
     <p class="small">${t("offAttr")}</p>`);
   const msg = (s, warn) => { const m = sh.querySelector("#sc-msg"); m.textContent = s; m.classList.toggle("warn", !!warn); };
@@ -794,6 +799,16 @@ function openScan() {
   const go = () => { const v = sh.querySelector("#ean").value.replace(/\D/g, ""); if (v.length >= 8) { stop && stop(); handleCode(v, msg); } };
   sh.querySelector("#ean-go").onclick = go;
   sh.querySelector("#ean").onkeydown = e => { if (e.key === "Enter") go(); };
+  // A barcode in a photo from the gallery (or a computer without a camera). No barcode: maybe it's the label.
+  const file = sh.querySelector("#sc-file");
+  sh.querySelector("#sc-ph").onclick = () => file.click();
+  file.onchange = () => { const f = file.files[0]; file.value = ""; if (f) photoCode(f, msg, () => stop && stop(), () => { sh.querySelector("#sc-lab").classList.remove("hide"); sh.querySelector("#sc-read").onclick = () => openProductForm({}, false, f); }); };
+}
+async function photoCode(f, msg, stop, none) {
+  msg(t("photoLooking"));
+  const code = await scanImage(f).catch(() => null);
+  if (code) { stop(); return handleCode(code, msg); }
+  msg(t("photoNoCode"), true); none();
 }
 async function handleCode(code, msg) {
   const known = products()[code];
@@ -816,11 +831,12 @@ async function handleCode(code, msg) {
 }
 
 /* own product from a label */
-function openProductForm(pre = {}, unknown = false) {
+function openProductForm(pre = {}, unknown = false, photo = null) {
   const fields = [["kcal", "kcal"], ["p", "g"], ["c", "g"], ["f", "g"], ["fib", "g"], ["sug", "g"], ["salt", "g"]];
   const lab = k => k === "kcal" ? t("kcal") : t(NUTS.find(x => x[0] === k)[1]);
   const sh = openSheet(unknown ? t("notFoundT") : t("createFood"), `
     ${unknown ? `<p class="sub" style="margin:-6px 0 0">${t("notFoundS")}</p>` : ""}
+    <div class="pf-ph"><button class="btn ghost small" id="pf-ph">${IC.photo}${t("readLabelBtn")}</button><input id="pf-file" type="file" accept="image/*" class="hide"><p class="small" id="pf-phm">${t("readLabelS")}</p></div>
     <label class="fld"><span>${t("prodName")}</span><div class="inp"><input id="pf-n" type="text" maxlength="120" value="${esc(pre.name || "")}"></div></label>
     <label class="fld"><span>${t("brand")}</span><div class="inp"><input id="pf-b" type="text" maxlength="80" value="${esc(pre.brand || "")}"></div></label>
     <div class="grp">${t("per100")}</div>
@@ -829,6 +845,23 @@ function openProductForm(pre = {}, unknown = false) {
     ${pre.code ? `<p class="small">EAN ${esc(pre.code)}</p>` : ""}
     <div class="offrow"><button class="tgl" id="pf-off" role="switch" aria-checked="true" aria-labelledby="pf-offl"><i></i></button><span><b id="pf-offl">${t("shareT")}</b><small>${t(pre.code && validEAN(pre.code) ? "shareSC" : "shareS")}</small></span></div>`, `<button class="btn" id="pf-ok">${t("saveFood")}</button>`);
   const tg = sh.querySelector("#pf-off"); if (tg) tg.onclick = () => tg.setAttribute("aria-checked", tg.getAttribute("aria-checked") !== "true");
+  // The values per 100 g from a photo of the label, read in the phone (js/label.js). Only empty boxes are filled.
+  const phm = sh.querySelector("#pf-phm"), pfile = sh.querySelector("#pf-file"), phb = sh.querySelector("#pf-ph");
+  const fromPhoto = async f => {
+    phb.disabled = true; phm.textContent = t("readingLabel", { n: 0 }) + (sessionStorage.getItem("labelOK") ? "" : " " + t("labelFirst"));
+    try {
+      const r = await readLabel(f, x => { phm.textContent = t("readingLabel", { n: Math.round(x * 100) }); });
+      sessionStorage.setItem("labelOK", "1");
+      let n = 0;
+      for (const [k, v] of Object.entries(r.per)) { const i = sh.querySelector(`[data-pf="${k}"]`); if (i && i.value === "") { i.value = nf(v, 3).replace(/\s/g, ""); i.classList.add("filled"); n++; } }
+      phm.textContent = n ? t("labelDone", { n }) : t("labelNone");
+      if (n && !sh.querySelector("#pf-n").value) sh.querySelector("#pf-n").focus();
+    } catch (_) { phm.textContent = navigator.onLine === false ? t("labelOffline") : t("labelNone"); }
+    phb.disabled = false;
+  };
+  phb.onclick = () => pfile.click();
+  pfile.onchange = () => { const f = pfile.files[0]; pfile.value = ""; if (f) fromPhoto(f); };
+  if (photo) fromPhoto(photo);
   setTimeout(() => sh.querySelector(pre.name ? '[data-pf="kcal"]' : "#pf-n").focus(), 320);
   sh.querySelector("#pf-ok").onclick = () => {
     const name = sh.querySelector("#pf-n").value.trim().slice(0, 120), kEl = sh.querySelector('[data-pf="kcal"]');
@@ -1461,11 +1494,43 @@ function goFromHash() {
     if (f && ST.onboarded) { closeSheet(true); cur = S.dayKey(new Date()); renderMain(); setTimeout(() => openAmount(foodItem(f)), 400); }
     return;
   }
+  // From a product page (kalorie/): #code=5449000000996 opens that product, from the app's own list or Open Food Facts.
+  const cd = location.hash.match(/^#code=(\d{8,14})$/);
+  if (cd) {
+    history.replaceState(null, "", location.pathname + location.search);
+    if (ST.onboarded && validEAN(cd[1])) { closeSheet(true); cur = S.dayKey(new Date()); renderMain(); setTimeout(() => handleCode(cd[1], s => toast(s)), 400); }
+    return;
+  }
+  // Shared into Sousto from another app (Android): a photo, a Panev recipe, a barcode or any text.
+  const sh = location.hash.match(/^#share=(photo|t\.(.*))$/s);
+  if (sh) {
+    history.replaceState(null, "", location.pathname + location.search);
+    if (ST.onboarded) fromShare(sh[1] === "photo" ? null : decodeURIComponent(sh[2] || ""));
+    return;
+  }
   const go = location.hash.match(GO); if (!go) return;
   history.replaceState(null, "", location.pathname + location.search);
   closeSheet(true); setTimeout(() => goTo(go[1]), 400);
 }
 addEventListener("hashchange", goFromHash);
+async function fromShare(text) {
+  closeSheet(true); cur = S.dayKey(new Date()); renderMain();
+  await new Promise(r => setTimeout(r, 400));
+  if (text == null) {
+    const c = await caches.open("share-in"), res = await c.match("./__shared-photo"); await c.delete("./__shared-photo");
+    if (!res) return;
+    const f = await res.blob();
+    // A barcode in the photo opens the product; no barcode: it's probably the label, read it.
+    return photoCode(f, s => toast(s), () => {}, () => openProductForm({}, false, f));
+  }
+  if (RECIPE_RE.test(text)) { const r = await readRecipeLink(text); return r ? openPanev(r) : toast(t("panevBad")); }
+  // A barcode: typed digits, or an Open Food Facts link to a product.
+  const code = (text.match(/openfoodfacts\.org\/(?:[a-z-]+\/)?(?:product|produit|produkt)\/(\d{8,14})/i) || text.match(/(?<!\d)(\d{8,14})(?!\d)/) || [])[1];
+  if (code && validEAN(code)) return handleCode(code, s => toast(s));
+  // Anything else: look it up as a food (a link alone has nothing to search for).
+  const q = text.replace(/https?:\/\/\S+/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+  openSearch({ q });
+}
 // A small mark on the app icon while nothing is logged today (Badging API; on iPhone it needs notifications allowed).
 function updBadge() {
   if (!("setAppBadge" in navigator)) return;

@@ -1,12 +1,14 @@
-// Makes the "Kolik kalorií má…" pages at sousto.hrot.org/kalorie/ from Sousto's own basic foods (js/foods.js),
-// so the pages and the app always agree. One page per food, an index with all of them, sitemap.xml and robots.txt.
+// Makes the "Kolik kalorií má…" pages at sousto.hrot.org/kalorie/ from what Sousto itself knows, so the pages and
+// the app always agree: the basic foods (js/foods.js), the products from Czech shops (data/products-cz.json, from
+// Open Food Facts, ODbL) and the menus of restaurant chains (data/chains.json). One page each, an index per kind,
+// sitemap.xml and robots.txt.
 //
 //   node tools/kalorie.mjs
 //
 // Run it after changing js/foods.js. The pages are plain HTML (Czech, for Czech searches), with a button
 // that opens the food in Sousto ready to log (#food=b:id, handled in js/app.js).
 import { FOODS } from "../js/foods.js";
-import { mkdirSync, writeFileSync, rmSync, existsSync, readdirSync } from "node:fs";
+import { mkdirSync, writeFileSync, rmSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -68,10 +70,10 @@ ${ld ? `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\
 <header class="top"><a class="logo" href="/kalorie/" aria-label="Kolik kalorií: všechny potraviny"><picture><source srcset="/icons/wordmark-light.svg" media="(prefers-color-scheme: dark)"><img src="/icons/wordmark.svg" alt="Sousto" width="145" height="28"></picture></a><a class="open" href="/">Otevřít Sousto</a></header>
 <main>`;
 
-const foot = `</main>
+const foot = (note = "Hodnoty jsou průměrné, z běžných nutričních tabulek a typických receptů. Konkrétní výrobek nebo jídlo v jídelně se může lišit; u balených potravin platí údaje na obalu.") => `</main>
 <footer>
-<p>Hodnoty jsou průměrné, z běžných nutričních tabulek a typických receptů. Konkrétní výrobek nebo jídlo v jídelně se může lišit; u balených potravin platí údaje na obalu.</p>
-<p><a href="/">Sousto</a> je aplikace na počítání kalorií a bílkovin zdarma, bez účtu a bez reklam. Data zůstávají v telefonu. · <a href="/kalorie/">Všechny potraviny</a> · Made by <a href="https://hrot.org/">Hrot</a> and Claude</p>
+<p>${note}</p>
+<p><a href="/">Sousto</a> je aplikace na počítání kalorií a bílkovin zdarma, bez účtu a bez reklam. Data zůstávají v telefonu. · <a href="/kalorie/">Potraviny</a> · <a href="/kalorie/obchody/">Produkty z obchodů</a> · Made by <a href="https://hrot.org/">Hrot</a> and Claude</p>
 </footer>
 </body>
 </html>
@@ -118,8 +120,8 @@ ${row("Sůl", P.salt)}
 <p>${esc(main.cs.replace(/^\p{Ll}/u, c => c.toUpperCase()))} (${k0(mk)} kcal) spálí člověk se 70 kg zhruba za <strong>${walkMin(mk)} minut chůze</strong> nebo <strong>${runMin(mk)} minut běhu</strong>.</p>
 ${sim.length ? `<h2>Podobné potraviny</h2>
 <ul class="sim">${sim.map(o => `<li><a href="/kalorie/${o.slug}/"><span>${esc(o.cs)}</span><small>${k0(o.per.kcal)} kcal</small></a></li>`).join("")}</ul>` : ""}
-<aside class="app"><h2>Počítej kalorie bez stresu</h2><p>Sousto ti spočítá kalorie, bílkoviny i pití. Naskenuješ čárový kód nebo vybereš z ${foods.length} potravin a jídel z jídelny. Zdarma, bez účtu, data zůstávají v telefonu.</p><a class="cta" href="/">Otevřít Sousto</a></aside>
-` + foot;
+${APP}
+` + foot();
 }
 
 function index() {
@@ -128,13 +130,14 @@ function index() {
   return head({ title: "Kolik kalorií má… Tabulka kalorií potravin a jídel – Sousto", desc, path: "/kalorie/" }) + `
 <h1>Kolik kalorií má…</h1>
 <p class="lead">${foods.length} potravin a českých jídel s kaloriemi, bílkovinami, sacharidy a tuky. Hodnoty na 100 g i na běžnou porci.</p>
+<p class="more"><a href="/kalorie/obchody/">${prods.length} produktů z obchodů</a> (Kofola, Nutella, Activia…)${chains.length ? ` · <a href="/kalorie/restaurace/">${chainItems.length} jídel z řetězců</a> (McDonald's, KFC…)` : ""}</p>
 <label class="find"><span>Hledat</span><input id="q" type="search" placeholder="třeba svíčková, rohlík, pivo…" autocomplete="off"></label>
 <p id="none" class="none" hidden>Nic takového tu není. Zkus jiné slovo.</p>
 ${groups.map(([label, list]) => `<section class="grp" id="${slugOf(label)}"><h2>${esc(label)}</h2><ul class="all">
 ${list.map(f => `<li data-s="${esc(fold(f.cs + " " + f.en))}"><a href="/kalorie/${f.slug}/"><span>${esc(f.cs)}</span><small>${k0(f.per.kcal)} kcal</small></a></li>`).join("\n")}
 </ul></section>`).join("\n")}
 <script src="/kalorie/k.js"></script>
-` + foot;
+` + foot();
 }
 
 const CSS = `@font-face{font-family:Unbounded;src:url(/fonts/unbounded-latin-wght-normal.woff2) format("woff2");font-weight:200 900;font-display:swap;unicode-range:U+0000-00FF,U+2000-206F}
@@ -177,6 +180,8 @@ ul.sim small,ul.all small{color:var(--mut);white-space:nowrap;font-weight:700}
 .find{display:grid;gap:6px;margin:10px 0 6px;font-weight:700}
 .find input{font:inherit;color:inherit;background:var(--bg);border:2px solid var(--line);border-radius:14px;padding:12px 14px;width:100%;max-width:480px}
 .none{color:var(--mut)}
+.more{font-weight:700}
+.small{font-size:14px;color:var(--mut)}
 footer{color:var(--mut);font-size:14px;margin-top:40px;padding-bottom:40px;border-top:1px solid var(--line);padding-top:16px}
 :focus-visible{outline:3px solid var(--ras);outline-offset:2px}
 `;
@@ -196,19 +201,108 @@ const JS = `(() => {
 })();
 `;
 
+// The box at the end of each page: what Sousto is.
+const APP = `<aside class="app"><h2>Počítej kalorie bez stresu</h2><p>Sousto ti spočítá kalorie, bílkoviny i pití. Naskenuješ čárový kód, vyfotíš etiketu nebo vybereš z ${foods.length} potravin a jídel z jídelny. Zdarma, bez účtu, data zůstávají v telefonu.</p><a class="cta" href="/">Otevřít Sousto</a></aside>`;
+
+/* ---------- products from Czech shops (data/products-cz.json, Open Food Facts) ---------- */
+const chains = [], chainItems = [];
+const PK = JSON.parse(readFileSync(join(ROOT, "data/products-cz.json"), "utf8"));
+const title1 = s => s && s === s.toLowerCase() ? s.replace(/(^|[\s-])\p{Ll}/gu, c => c.toUpperCase()) : s;
+// "COCA-COLA SERVICES SA/NV" -> "Coca-Cola": no company forms, and shouting brands said normally.
+const brandOf = s => { s = (s || "").split(",")[0].replace(/\b(services|sa\/nv|s\.\s?r\.\s?o\.?|spol\.?|a\.\s?s\.?|gmbh|ltd\.?|inc\.?|ag|sa|nv|bv|plc|co\.?\s?kg|kg)\b\.?/gi, " ").replace(/\s+/g, " ").trim();
+  return s.length > 3 && s === s.toUpperCase() && /\p{Lu}{4}/u.test(s) ? title1(s.toLowerCase()) : title1(s); };
+const DRINK = /\b(kola|cola|coca|pepsi|fanta|sprite|kofola|d[žz]us|juice|n[áa]poj|drink|pivo|le[žz][áa]k|nealko|lager|beer|limon[áa]d|voda|water|minerál|m[ée]ko|mléko|milk|kef[ií]r|sirup|[čc]aj\b|tea\b|energy|v[ií]no|wine|smoothie|shake|ice tea|tonic|cider|mošt)/i;
+const OFFNOTE = `Údaje o produktu jsou z databáze <a href="https://world.openfoodfacts.org">Open Food Facts</a> (licence ODbL, © přispěvatelé Open Food Facts), jak je opsali lidé z obalu. Recepty se mění, platí údaje na obalu výrobku, který držíš v ruce.`;
+const usedP = new Set(used.keys()), BR = new Map();
+const prods = PK.rows.filter(r => /[a-zà-ž]{3}/i.test(r[1] || "") && !/[\u0400-\u04ff]/.test(r[1]) && r[4] >= 0 && r[4] <= 900 && !(r[4] === 0 && !(r[5] || r[6] || r[7]) && !/zero|light|bez cukru|0\s?%|voda|water|max/i.test(r[1] + " " + r[3])))
+  .map(([code, name, en, brand, kcal, p, c, f, fib, sug, salt, serving, more]) => {
+    brand = brandOf(brand); name = title1(name.trim());
+    // One spelling per brand ("Billa bio", "Billa Bio"; "Bob Snail", "Bob-snail"): the first one met.
+    const bk = slugOf(brand); if (bk) { if (!BR.has(bk)) BR.set(bk, brand); brand = BR.get(bk); }
+    const withB = brand && !fold(name).includes(fold(brand)) ? `${name} (${brand})` : name;
+    let slug = slugOf(brand && !fold(name).includes(fold(brand)) ? `${name} ${brand}` : name) || code;
+    if (usedP.has(slug)) slug += "-" + code.slice(-4);
+    if (usedP.has(slug)) return null;
+    usedP.add(slug);
+    return { code, name, en, brand, full: withB, slug, per: { kcal, p, c, f, fib, sug, salt }, serving: +serving || 0, ml: DRINK.test(name + " " + en), more: more || [] };
+  }).filter(Boolean);
+
+function prodPage(x) {
+  const P = x.per, u = x.ml ? "ml" : "g", sv = x.serving, sk = sv ? P.kcal * sv / 100 : P.kcal;
+  const low = x.full;
+  const desc = `${x.full} má ${k0(P.kcal)} kcal na 100 ${u}${sv ? `, jedna porce (${k0(sv)} ${u}) ${k0(sk)} kcal` : ""}. Bílkoviny ${g1(P.p)} g, sacharidy ${g1(P.c)} g, tuky ${g1(P.f)} g na 100 ${u}. Údaje z obalu (Open Food Facts).`;
+  const sameB = x.brand ? prods.filter(o => o !== x && o.brand === x.brand).sort((a, b) => Math.abs(a.per.kcal - P.kcal) - Math.abs(b.per.kcal - P.kcal)).slice(0, 6) : [];
+  const words = fold(x.name).split(/[^a-z0-9]+/).filter(w => w.length > 3);
+  const like = prods.filter(o => o !== x && o.brand !== x.brand && words.some(w => fold(o.name).includes(w))).slice(0, 6);
+  const row = (l, v, unit = "g", sub) => `<tr${sub ? ' class="sub"' : ""}><th scope="row">${l}</th><td>${v == null ? "–" : g1(v) + "\u00a0" + unit}</td>${sv ? `<td>${v == null ? "–" : g1(v * sv / 100) + "\u00a0" + unit}</td>` : ""}</tr>`;
+  const ld = [
+    { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: [{ "@type": "Question", name: `Kolik kalorií má ${low}?`, acceptedAnswer: { "@type": "Answer", text: desc } }] },
+    { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Kolik kalorií", item: `${SITE}/kalorie/` },
+      { "@type": "ListItem", position: 2, name: "Produkty z obchodů", item: `${SITE}/kalorie/obchody/` },
+      { "@type": "ListItem", position: 3, name: x.full, item: `${SITE}/kalorie/${x.slug}/` }] }
+  ];
+  const list = l => `<ul class="sim">${l.map(o => `<li><a href="/kalorie/${o.slug}/"><span>${esc(o.full)}</span><small>${k0(o.per.kcal)} kcal</small></a></li>`).join("")}</ul>`;
+  return head({ title: `Kolik kalorií má ${x.full}? ${k0(P.kcal)} kcal na 100 ${u} – Sousto`, desc, path: `/kalorie/${x.slug}/`, ld }) + `
+<nav class="crumbs" aria-label="Drobečková navigace"><a href="/kalorie/">Kolik kalorií</a> › <a href="/kalorie/obchody/">Produkty z obchodů</a>${x.brand ? ` › <a href="/kalorie/obchody/#${slugOf(x.brand)}">${esc(x.brand)}</a>` : ""}</nav>
+<h1>Kolik kalorií má ${esc(low)}</h1>
+<div class="big"><b>${k0(P.kcal)}</b><span>kcal<br>na 100 ${u}</span></div>
+<p class="lead">${sv ? `Jedna porce (${k0(sv)}\u00a0${u}) má <strong>${k0(sk)}\u00a0kcal</strong>, ${g1(P.p * sv / 100)}\u00a0g bílkovin, ${g1(P.c * sv / 100)}\u00a0g sacharidů a ${g1(P.f * sv / 100)}\u00a0g tuků.` : `100\u00a0${u} má <strong>${k0(P.kcal)}\u00a0kcal</strong>, ${g1(P.p)}\u00a0g bílkovin, ${g1(P.c)}\u00a0g sacharidů a ${g1(P.f)}\u00a0g tuků.`}</p>
+<a class="cta" href="/#code=${x.code}">Zapsat v Soustu</a>
+<h2>Výživové hodnoty</h2>
+<table class="nut"><thead><tr><th scope="col"></th><th scope="col">100\u00a0${u}</th>${sv ? `<th scope="col">Porce ${k0(sv)}\u00a0${u}</th>` : ""}</tr></thead><tbody>
+${row("Energie", P.kcal, "kcal")}
+${row("Bílkoviny", P.p)}
+${row("Sacharidy", P.c)}
+${row("z toho cukry", P.sug, "g", true)}
+${row("Tuky", P.f)}
+${row("Vláknina", P.fib)}
+${row("Sůl", P.salt)}
+</tbody></table>
+<p class="small">Čárový kód ${esc(x.code)}${x.more.length ? ` (i ${x.more.map(esc).join(", ")})` : ""} · <a href="https://world.openfoodfacts.org/product/${x.code}">v Open Food Facts</a></p>
+<h2>Kolik to spálí</h2>
+<p>${sv ? `Jedna porce (${k0(sk)} kcal)` : `100 ${u} (${k0(sk)} kcal)`} spálí člověk se 70 kg zhruba za <strong>${walkMin(sk)} minut chůze</strong> nebo <strong>${runMin(sk)} minut běhu</strong>.</p>
+${sameB.length ? `<h2>Další od ${esc(x.brand)}</h2>${list(sameB)}` : ""}
+${like.length ? `<h2>Podobné produkty</h2>${list(like)}` : ""}
+${APP}
+` + foot(OFFNOTE);
+}
+
+function prodIndex() {
+  const byB = new Map();
+  for (const x of [...prods].sort((a, b) => (a.brand || "~").localeCompare(b.brand || "~", "cs") || a.name.localeCompare(b.name, "cs"))) {
+    const b = x.brand || "Bez značky"; if (!byB.has(b)) byB.set(b, []); byB.get(b).push(x);
+  }
+  const desc = `Kalorie a výživové hodnoty ${prods.length} produktů z českých obchodů: Kofola, Nutella, Activia, Budvar, Lindt, Milbona a další. Na 100 g i na porci, podle údajů z obalu.`;
+  return head({ title: "Kalorie produktů z obchodů – Sousto", desc, path: "/kalorie/obchody/" }) + `
+<nav class="crumbs" aria-label="Drobečková navigace"><a href="/kalorie/">Kolik kalorií</a></nav>
+<h1>Kalorie produktů z obchodů</h1>
+<p class="lead">${prods.length} nejskenovanějších produktů z českých obchodů, podle značek. Hodnoty z obalu na 100 g a na porci.</p>
+<label class="find"><span>Hledat</span><input id="q" type="search" placeholder="třeba kofola, activia, lindt…" autocomplete="off"></label>
+<p id="none" class="none" hidden>Nic takového tu není. Zkus jiné slovo, nebo naskenuj čárový kód v Soustu.</p>
+${[...byB].map(([b, l]) => `<section class="grp" id="${slugOf(b)}"><h2>${esc(b)}</h2><ul class="all">
+${l.map(x => `<li data-s="${esc(fold(x.name + " " + x.en + " " + x.brand))}"><a href="/kalorie/${x.slug}/"><span>${esc(x.name)}</span><small>${k0(x.per.kcal)} kcal</small></a></li>`).join("\n")}
+</ul></section>`).join("\n")}
+<script src="/kalorie/k.js"></script>
+` + foot(OFFNOTE);
+}
+
 // Start clean, so a renamed or removed food leaves no page behind.
 if (existsSync(OUT)) for (const d of readdirSync(OUT, { withFileTypes: true })) if (d.isDirectory()) rmSync(join(OUT, d.name), { recursive: true });
 mkdirSync(OUT, { recursive: true });
 for (const f of foods) { mkdirSync(join(OUT, f.slug), { recursive: true }); writeFileSync(join(OUT, f.slug, "index.html"), page(f)); }
 writeFileSync(join(OUT, "index.html"), index());
+for (const x of prods) { mkdirSync(join(OUT, x.slug), { recursive: true }); writeFileSync(join(OUT, x.slug, "index.html"), prodPage(x)); }
+mkdirSync(join(OUT, "obchody"), { recursive: true }); writeFileSync(join(OUT, "obchody", "index.html"), prodIndex());
 writeFileSync(join(OUT, "k.css"), CSS);
 writeFileSync(join(OUT, "k.js"), JS);
 writeFileSync(join(ROOT, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 <url><loc>${SITE}/</loc><lastmod>${TODAY}</lastmod></url>
 <url><loc>${SITE}/kalorie/</loc><lastmod>${TODAY}</lastmod></url>
-${foods.map(f => `<url><loc>${SITE}/kalorie/${f.slug}/</loc><lastmod>${TODAY}</lastmod></url>`).join("\n")}
+<url><loc>${SITE}/kalorie/obchody/</loc><lastmod>${TODAY}</lastmod></url>
+${[...foods, ...prods].map(f => `<url><loc>${SITE}/kalorie/${f.slug}/</loc><lastmod>${TODAY}</lastmod></url>`).join("\n")}
 </urlset>
 `);
 writeFileSync(join(ROOT, "robots.txt"), `User-agent: *\nAllow: /\nSitemap: ${SITE}/sitemap.xml\n`);
-console.log(`${foods.length} pages + index -> kalorie/, sitemap.xml, robots.txt`);
+console.log(`${foods.length} foods + ${prods.length} products + indexes -> kalorie/, sitemap.xml, robots.txt`);

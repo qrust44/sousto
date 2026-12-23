@@ -447,3 +447,9 @@ details summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
 .dark .idea .it small{color:#d3dec5}
 .ver .st{display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:5px;vertical-align:1px;opacity:.75}.ver a{color:inherit}
 .bkcode{font:600 19px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.5px;text-align:center;padding:16px 10px;background:var(--soft);border-radius:14px;user-select:all;-webkit-user-select:all;word-break:break-all}
+
+/* Photo: barcode from the gallery, label read in the phone (js/label.js) */
+.pf-ph{display:grid;gap:4px;justify-items:start}
+.pf-ph .small{margin:0}
+.inp input.filled{background:var(--soft)}
+#sc-lab{margin-top:-4px}

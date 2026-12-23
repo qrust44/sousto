@@ -1,10 +1,10 @@
 /* Sousto offline copy. The app's own files are kept in the browser, so it opens without internet.
    Barcode lookups (Open Food Facts) always go to the network and are never cached here;
    products you've scanned are saved by the app itself. Bump V when any file changes. */
-const V = "sousto-1.20.1";
+const V = "sousto-1.21.0";
 const CORE = [
   "./", "index.html", "app.css", "manifest.webmanifest", "manifest.cs.webmanifest",
-  "js/app.js", "js/guide.js", "js/i18n.js", "js/foods.js", "js/store.js", "js/scan.js", "js/cloud.js", "js/offline.js", "data/products-cz.json",
+  "js/app.js", "js/guide.js", "js/i18n.js", "js/foods.js", "js/store.js", "js/scan.js", "js/cloud.js", "js/offline.js", "js/label.js", "data/products-cz.json",
   "vendor/zxing.min.js", "vendor/qrcode.js",
   "fonts/unbounded-latin-wght-normal.woff2", "fonts/unbounded-latin-ext-wght-normal.woff2",
   "fonts/figtree-latin-400-normal.woff2", "fonts/figtree-latin-ext-400-normal.woff2",
@@ -19,8 +19,26 @@ self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("sousto-") && k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 // Own files: answer from the copy at once, refresh it in the background.
+// Shared into Sousto from another app (Android, manifest share_target): a photo is kept for the app to pick up,
+// text and links travel in the address. Then the app opens as usual.
+const SHARED = "./__shared-photo";
 self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);
+  if (e.request.method === "POST" && u.pathname === new URL("./share", location).pathname) {
+    e.respondWith((async () => {
+      const fd = await e.request.formData().catch(() => null);
+      const photo = fd?.getAll("photo").find(f => f && f.size);
+      if (photo) { await (await caches.open("share-in")).put(SHARED, new Response(photo, { headers: { "Content-Type": photo.type || "image/jpeg" } })); return Response.redirect("./#share=photo", 303); }
+      const txt = ["title", "text", "url"].map(k => fd?.get(k) || "").filter(Boolean).join(" ").slice(0, 2000);
+      return Response.redirect("./#share=t." + encodeURIComponent(txt), 303);
+    })());
+    return;
+  }
+  // Reading labels (vendor/tesseract, about 6 MB) has its own cache, so an update of the app doesn't fetch it again.
+  if (e.request.method === "GET" && u.origin === location.origin && u.pathname.includes("/vendor/tesseract/")) {
+    e.respondWith(caches.open("ocr-1").then(async c => (await c.match(e.request)) || fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; })));
+    return;
+  }
   // The "Kolik kalorií" pages (kalorie/) are an ordinary website, not part of the app: straight from the network.
   if (e.request.method !== "GET" || u.origin !== location.origin || !u.pathname.startsWith(new URL("./", location).pathname) || u.pathname.startsWith(new URL("./kalorie/", location).pathname)) return;
   e.respondWith(caches.open(V).then(async c => {
