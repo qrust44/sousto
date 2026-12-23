@@ -5,7 +5,7 @@ import { startScan, lookupOFF, searchOFF, validEAN } from "./scan.js";
 import * as C from "./cloud.js";
 import { loadPack, findCode, searchPack } from "./offline.js";
 
-const VERSION = "1.19.1";
+const VERSION = "1.20.0";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1507,6 +1507,14 @@ function goTo(where) {
   ({ drinks: openDrinks, weight: openProgress, water: () => addDrink("water", imp() ? defMl("water") : GLASS), scan: openScan, search: () => openSearch(), quick: () => openQuick() })[where]?.();
 }
 function goFromHash() {
+  // From the "Kolik kalorií má…" pages (kalorie/): #food=b:roll opens that food ready to log.
+  const fd = location.hash.match(/^#food=(b(?::|%3A)[a-z0-9-]+)$/i);
+  if (fd) {
+    history.replaceState(null, "", location.pathname + location.search);
+    const f = FOODS.find(x => x.id === decodeURIComponent(fd[1]));
+    if (f && ST.onboarded) { closeSheet(true); cur = S.dayKey(new Date()); renderMain(); setTimeout(() => openAmount(foodItem(f)), 400); }
+    return;
+  }
   const go = location.hash.match(GO); if (!go) return;
   history.replaceState(null, "", location.pathname + location.search);
   closeSheet(true); setTimeout(() => goTo(go[1]), 400);
