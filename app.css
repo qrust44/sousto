@@ -316,6 +316,7 @@ body.deskmode #app{max-width:none;padding:0}
 .coin .btn{justify-self:start;text-decoration:none}
 .coin .btn.bmc{background:#ffdd00;color:#1f1f1f}
 .dk-f{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 20px}
+.dk-f a{color:inherit}
 /* on a computer the sheet is a centred window */
 body.deskmode .sheet{left:50%;right:auto;top:50%;bottom:auto;width:min(520px,92vw);max-height:86vh;border-radius:26px;transform:translate(-50%,-46%);opacity:0;transition:transform .25s,opacity .25s;padding-bottom:0}
 body.deskmode .sheet.on{transform:translate(-50%,-50%);opacity:1}
@@ -423,9 +424,9 @@ details summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
 .water .wb .bar{display:block}
 .water .wb .l{display:flex}
 .dgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.dk{display:grid;justify-items:center;gap:2px;background:var(--card);border:2px solid var(--line);border-radius:16px;padding:10px 4px;font-size:13px;font-weight:600;line-height:1.2;text-align:center;min-height:74px}
-.dk span{font-size:24px;line-height:1.2}
-.dk[aria-pressed=true]{border-color:var(--pisd);background:color-mix(in srgb,var(--pis) 25%,var(--card))}
+.dgrid .dk{display:grid;justify-items:center;gap:2px;background:var(--card);border:2px solid var(--line);border-radius:16px;padding:10px 4px;font-size:13px;font-weight:600;line-height:1.2;text-align:center;min-height:74px}
+.dgrid .dk span{font-size:24px;line-height:1.2}
+.dgrid .dk[aria-pressed=true]{border-color:var(--pisd);background:color-mix(in srgb,var(--pis) 25%,var(--card))}
 .drow{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:6px 0}
 .drow>span:first-child{font-size:20px;width:26px;text-align:center}
 .drow .nm{display:grid;flex:1}.drow .nm small{color:var(--mut);font-size:12px}
