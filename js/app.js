@@ -5,7 +5,7 @@ import { startScan, lookupOFF, searchOFF, validEAN } from "./scan.js";
 import * as C from "./cloud.js";
 import { loadPack, findCode, searchPack } from "./offline.js";
 
-const VERSION = "1.19.0";
+const VERSION = "1.19.1";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -325,7 +325,7 @@ function renderOb() {
   const opt = (name, val, cur, title, desc) => `<button class="opt" role="radio" aria-checked="${val == cur}" data-pick="${name}" data-v="${val}"><b>${title}</b>${desc ? `<small>${desc}</small>` : ""}<i class="tick"></i></button>`;
   let body = "", foot = `<button class="btn" data-ob="next">${t("next")}</button>`;
   if (s === 0) {
-    body = `<div class="hello"><div class="word">${WORD()}</div><div class="tag">${t("tagline")}</div>
+    body = `<div class="hello"><div class="word" role="heading" aria-level="1">${WORD()}</div><div class="tag">${t("tagline")}</div>
       <div class="seg" role="group" aria-label="${t("language")}"><button data-l="en" aria-pressed="${getLang() === "en"}">English</button><button data-l="cs" aria-pressed="${getLang() === "cs"}">Čeština</button></div></div>`;
     foot = `<button class="btn" data-ob="next">${t("start")}</button><p class="sub" style="text-align:center;font-size:14px;margin:4px 0 0">${t("noAccount")}</p><button class="link" id="ob-bk" style="justify-self:center">${t("bkHave")}</button>`;
   } else if (s === 1) {
@@ -503,7 +503,7 @@ function renderMain() {
     return `<div class="meal"><h3>${t("meal_" + m)}<span>${fmt(tot)} kcal</span><button class="icon sm" data-mm="${m}" aria-label="${t("mealMenu")}: ${t("meal_" + m)}">${IC.dotsH}</button></h3>${it.map(e => `<button class="ent" data-ent="${e.id}"><span class="nm"><span>${esc(e.name)}</span><small>${esc([e.g ? fmt(e.g) + " g" : "", e.sub].filter(Boolean).join(" · "))}</small></span><b>${fmt(e.n.kcal || 0)} kcal</b></button>`).join("")}</div>`;
   }).join("");
   app.innerHTML = `
-  <div class="brandbar"><div class="brand">${WORD()}</div><div class="bbr"><button class="icon" id="prog" aria-label="${t("progress")}">${IC.bars}${tuneNow() ? '<i class="badge"></i>' : ""}</button><button class="icon" id="set" aria-label="${t("settings")}">${IC.gear}</button></div></div>
+  <div class="brandbar"><div class="brand" role="heading" aria-level="1">${WORD()}</div><div class="bbr"><button class="icon" id="prog" aria-label="${t("progress")}">${IC.bars}${tuneNow() ? '<i class="badge"></i>' : ""}</button><button class="icon" id="set" aria-label="${t("settings")}">${IC.gear}</button></div></div>
   <div class="top"><button class="icon" data-day="-1" aria-label="−1">${IC.left}</button><button class="day" data-day="0">${esc(dayLabel(cur))}</button><button class="icon" data-day="1" aria-label="+1" ${isToday ? 'style="visibility:hidden"' : ""}>${IC.right}</button></div>
   <div class="modebar"><button class="chip ${modeOf(cur) === "train" ? "tr" : ""}" id="mode">${t(modeOf(cur))} · ${fmt(goal)} kcal</button></div>
   <div class="ringw"><svg viewBox="0 0 200 200" role="img" aria-label="${fmt(Math.abs(left))} ${over ? t("over") : t("left")}">

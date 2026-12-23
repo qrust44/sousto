@@ -9,11 +9,11 @@
 
 :root{
 --bg:#fff;--ink:#1f3119;--mut:#55654c;--card:#fff;--line:#dfe5cf;--soft:#eef3e2;
---pis:#b5d06a;--pisd:#8fae3f;--pick:#22351c;--ras:#e23d64;--yolk:#ffc83d;
+--pis:#b5d06a;--pisd:#8fae3f;--pick:#22351c;--ras:#d6335a;--yolk:#ffc83d;
 --safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px);
 color-scheme:light}
 /* Dark look: html.dark, set from Settings → Look (light, dark or as the system), see index.html */
-:root.dark{--bg:#22351c;--ink:#f1f5e6;--mut:#bccaae;--card:#2a4023;--line:#3e5836;--soft:#314b2a;--pisd:#b5d06a;--ras:#ff7392;color-scheme:dark}
+:root.dark{--bg:#22351c;--ink:#f1f5e6;--mut:#c8d4bc;--card:#2a4023;--line:#3e5836;--soft:#314b2a;--pisd:#b5d06a;--ras:#ff86a1;color-scheme:dark}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%}
 body{background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,-apple-system,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
@@ -221,6 +221,8 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 .rc span{font-size:13px;font-weight:700}
 .rc b{font:800 clamp(28px,9vw,36px)/1.05 Unbounded,sans-serif;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 .rc em{font-style:normal;font-size:13px;color:var(--mut)}
+/* dark: the tinted target cards need lighter small text and a softer yolk to stay readable (WCAG AA) */
+.dark .rc em{color:#e6ecdc}.dark .rc.tr{background:color-mix(in srgb,var(--yolk) 30%,var(--card))}
 .why{margin:0;padding-inline-start:18px;display:grid;gap:6px;font-size:15px}
 .mock .addr{flex:1;margin:0 8px;background:var(--soft);border-radius:10px;padding:6px 10px;font-size:13px;color:var(--mut);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mock .bar.top .addr{margin:0 8px 0 0}
