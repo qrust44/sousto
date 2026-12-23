@@ -197,21 +197,6 @@ export const STR = {
     shopAdded: "Added to your shopping list", shopClear: "Remove ticked", shopShare: "Share",
     transfer: "Move to another phone", transferS: "Sends your backup (AirDrop, message, e-mail…). On the other phone open Sousto and use “Restore from a backup”.",
     csv: "Download as a spreadsheet (CSV)",
-    mr: { copy: "Copy", bookmark: "Add Bookmark", home: "Add to Home Screen", share: "Share", newtab: "New tab", bookmarks: "Bookmarks", install: "Install app", addpage: "Add page to", history: "History", addhome: "Add to Home screen", installBtn: "Install" },
-    guide: {
-      ios: {
-        safari: ["Tap Share in the bottom bar (on newer iPhones, tap ⋯ first)", "Scroll down and tap “Add to Home Screen”", "Tap “Add” in the top corner"],
-        chrome: ["Tap Share in the address bar at the top", "Scroll down and tap “Add to Home Screen”", "Tap “Add” in the top corner"],
-        firefox: ["Tap ☰ in the bottom bar", "Tap Share, then “Add to Home Screen”", "Tap “Add” in the top corner"],
-        brave: null
-      },
-      android: {
-        chrome: ["Tap ⋮ in the top corner", "Tap “Install app” or “Add to Home screen”", "Confirm with “Install”"],
-        samsung: ["Tap ☰ in the bottom bar", "Tap “Add page to”, then “Home screen”", "Tap “Add”"],
-        firefox: ["Tap ⋮ next to the address bar", "Tap “Add to Home screen” (or “Add app to Home screen”)", "Tap “Add”"],
-        brave: ["Tap ⋮ in the corner (top or bottom)", "Tap “Install app” or “Add to Home screen”", "Confirm with “Install” or “Add”"]
-      }
-    },
   },
   cs: {
     tagline: "Každé sousto se počítá. Bez stresu.",
@@ -410,21 +395,6 @@ export const STR = {
     shopAdded: "Přidáno na nákupní seznam", shopClear: "Smazat odškrtnuté", shopShare: "Sdílet",
     transfer: "Přenést do jiného telefonu", transferS: "Pošle zálohu (AirDrop, zpráva, e-mail…). V druhém telefonu otevři Sousto a dej „Obnovit ze zálohy“.",
     csv: "Stáhnout jako tabulku (CSV)",
-    mr: { copy: "Kopírovat", bookmark: "Přidat záložku", home: "Přidat na plochu", share: "Sdílet", newtab: "Nová karta", bookmarks: "Záložky", install: "Instalovat aplikaci", addpage: "Přidat stránku na", history: "Historie", addhome: "Přidat na plochu", installBtn: "Instalovat" },
-    guide: {
-      ios: {
-        safari: ["Ťukni na Sdílet v dolní liště (na novějších iPhonech nejdřív na ⋯)", "Sjeď dolů a ťukni na „Přidat na plochu“", "Ťukni na „Přidat“ v rohu"],
-        chrome: ["Ťukni na Sdílet v adresním řádku nahoře", "Sjeď dolů a ťukni na „Přidat na plochu“", "Ťukni na „Přidat“ v rohu"],
-        firefox: ["Ťukni na ☰ v dolní liště", "Ťukni na Sdílet a pak na „Přidat na plochu“", "Ťukni na „Přidat“ v rohu"],
-        brave: null
-      },
-      android: {
-        chrome: ["Ťukni na ⋮ v horním rohu", "Ťukni na „Instalovat aplikaci“ nebo „Přidat na plochu“", "Potvrď „Instalovat“"],
-        samsung: ["Ťukni na ☰ v dolní liště", "Ťukni na „Přidat stránku na“ a pak „Domovská obrazovka“", "Ťukni na „Přidat“"],
-        firefox: ["Ťukni na ⋮ vedle adresního řádku", "Ťukni na „Přidat na plochu“ (nebo „Přidat aplikaci na plochu“)", "Ťukni na „Přidat“"],
-        brave: ["Ťukni na ⋮ v rohu (nahoře nebo dole)", "Ťukni na „Instalovat aplikaci“ nebo „Přidat na plochu“", "Potvrď „Instalovat“ nebo „Přidat“"]
-      }
-    },
   }
 };
 

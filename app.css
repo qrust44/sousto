@@ -83,11 +83,11 @@ a.btn{color:var(--pis);text-decoration:none}
 
 /* install guide */
 .guide{display:grid;gap:12px}
-.stepbox{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;background:var(--card);border:2px solid var(--line);border-radius:18px;padding:12px 14px;transition:border-color .3s,background .3s}
+.stepbox{cursor:pointer;display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;background:var(--card);border:2px solid var(--line);border-radius:18px;padding:12px 14px;transition:border-color .3s,background .3s}
 .stepbox.on{border-color:var(--pisd);background:color-mix(in srgb,var(--pis) 16%,var(--card))}
 .stepbox .n{width:32px;height:32px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font:700 14px Unbounded,sans-serif}
 .stepbox.on .n{background:var(--pisd);color:#fff}
-.mock{position:relative;height:250px;border-radius:26px;background:var(--soft);overflow:hidden;border:2px solid var(--line)}
+.mock{position:relative;height:300px;font-family:system-ui,sans-serif;border-radius:26px;background:var(--soft);overflow:hidden;border:2px solid var(--line)}
 .mock .bar{position:absolute;left:0;right:0;bottom:0;height:58px;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:space-around;align-items:center;color:var(--mut)}
 .mock .bar.top{top:0;bottom:auto;border-top:0;border-bottom:1px solid var(--line);justify-content:space-between;padding:0 14px}
 .mock .bar svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -102,13 +102,35 @@ a.btn{color:var(--pis);text-decoration:none}
 .mock .row.hi2{background:color-mix(in srgb,var(--ras) 14%,transparent);font-weight:700}
 .mock .confirm{position:absolute;inset:0;background:var(--card);padding:16px;display:grid;align-content:start;gap:14px;opacity:0;transition:opacity .4s}
 .mock .confirm.on{opacity:1}
-.mock .confirm .ct{display:flex;justify-content:space-between;font-weight:600}
+.mock .confirm .ct{display:flex;justify-content:space-between;font-weight:600;padding:4px 10px}
 .mock .confirm .ct b{color:var(--ras);position:relative}
 .mock .confirm .ap{display:flex;gap:12px;align-items:center}
-.mock .confirm .ap div{width:56px;height:56px;border-radius:14px;background:var(--pick);display:grid;place-items:center}
+.mock .confirm .ap div{width:56px;height:56px;border-radius:14px;background:var(--pick);color:var(--pis);display:grid;place-items:center}
 .mock .menu{position:absolute;top:50px;right:10px;width:72%;background:var(--card);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.18);opacity:0;transform:scale(.9);transform-origin:top right;transition:.35s}
 .mock .menu.on{opacity:1;transform:none}
 @keyframes ping{0%{transform:scale(.7);opacity:1}100%{transform:scale(1.4);opacity:0}}
+.mock .bar.compact{left:10px;right:10px;bottom:10px;height:48px;border:1px solid var(--line);border-radius:24px;justify-content:space-between;padding:0 12px;box-shadow:0 4px 14px rgba(0,0,0,.1)}
+.mock .bar.compact .addr{margin:0 10px}
+.mock .bar .gi{display:flex}
+.mock .addr.wi{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left}
+.mock .addr.wi svg{width:18px;height:18px}
+.mock .pg{position:absolute;inset:0;padding:16px;display:grid;align-content:start;gap:9px}
+.mock .pg.t{top:52px}.mock .pg i{display:block;height:9px;border-radius:5px;background:var(--line)}
+.mock .row.ph i{display:block;height:9px;width:55%;border-radius:5px;background:var(--line)}
+.mock .row.ph{padding:13px 16px}
+.mock .menu.br{top:auto;bottom:66px;transform-origin:bottom right}
+.mock .menu.tr{top:50px}
+.mock .msheet .ics{display:flex;gap:14px;padding:4px 16px 10px;border-bottom:1px solid var(--line)}
+.mock .msheet .ics i{width:38px;height:38px;border-radius:50%;background:var(--line)}
+.mock .msheet .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:6px 16px 10px;align-items:center}
+.mock .msheet .grid i{height:30px;border-radius:9px;background:var(--line)}
+.mock .msheet .grid b{grid-column:span 4;padding:10px;border-radius:10px;text-align:center;background:color-mix(in srgb,var(--ras) 14%,transparent)}
+.mock .confirm.ios .tg{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;border-top:1px solid var(--line);padding-top:12px}
+.mock .confirm.ios .tg i{flex:none;width:42px;height:24px;border-radius:12px;background:var(--pisd);position:relative}
+.mock .confirm.ios .tg i::after{content:"";position:absolute;right:2px;top:2px;width:20px;height:20px;border-radius:50%;background:#fff}
+.mock .confirm.and{background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;padding:18px}
+.mock .confirm.and .card{background:var(--card);border-radius:20px;padding:18px;display:grid;gap:14px;width:100%}
+.mock .confirm.and .ct{justify-content:flex-end;gap:22px}
 @media(prefers-reduced-motion:reduce){.mock .hi::after{animation:none}.mock .msheet,.mock .menu,.mock .confirm{transition:none}}
 
 /* desktop */

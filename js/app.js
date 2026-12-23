@@ -4,8 +4,9 @@ import * as S from "./store.js";
 import { startScan, lookupOFF, searchOFF, validEAN } from "./scan.js";
 import * as C from "./cloud.js";
 import { loadPack, findCode, searchPack } from "./offline.js";
+import { makeGuide } from "./guide.js";
 
-const VERSION = "1.20.0";
+const VERSION = "1.20.1";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -267,9 +268,9 @@ function openSupport() {
 const bindSupport = root => root.querySelectorAll("[data-support]").forEach(b => b.onclick = openSupport);
 
 /* ---------- views ---------- */
-let ob = null, guideTimer = 0;
+let ob = null;
 function render() {
-  clearInterval(guideTimer);
+  GD.stop();
   if (!isMobile && !standalone() && !sessionStorage.getItem("sousto-desk")) return renderDesk();
   if (!ST.onboarded) return renderOb();
   renderMain();
@@ -420,67 +421,12 @@ function bindOb() {
 function finishOb() {
   Object.assign(ST, { track: ob.track, goal: ob.goal, diet: ob.diet, emph: ob.emph, body: ob.body, kcal: ob.kcal, tg: ob.tg, auto: !ob.manual, onboarded: true, lang: getLang() });
   if (!wList().length) logWeight(ST.body.weight);
-  saveST(); ob = null; clearInterval(guideTimer); render(); scrollTo(0, 0);
+  saveST(); ob = null; GD.stop(); render(); scrollTo(0, 0);
 }
 
-/* install guide: pick a phone and a browser, an animated phone shows the three taps */
-const BROWSERS = { ios: ["safari", "chrome", "firefox", "brave"], android: ["chrome", "samsung", "firefox", "brave"] };
-const BNAME = { safari: "Safari", chrome: "Chrome", firefox: "Firefox", brave: "Brave", samsung: "Samsung Internet" };
-// bar: where the browser's toolbar is; icon: the button to tap first; menu: rows of what opens, hi = the one to tap.
-const GUIDES = {
-  ios: {
-    safari: { bar: "bottom", icon: "share", center: 1, menu: ["copy", "bookmark", "home"], hi: 2, ok: "add" },
-    chrome: { bar: "top", icon: "share", menu: ["copy", "bookmark", "home"], hi: 2, ok: "add" },
-    firefox: { bar: "bottom", icon: "menu", menu: ["bookmarks", "history", "share"], hi: 2, ok: "add" },
-    // Brave on iPhone has no "Add to Home Screen" (checked December 2026): send people to Safari.
-    brave: { safari: 1 }
-  },
-  android: {
-    chrome: { bar: "top", icon: "dots", menu: ["newtab", "bookmarks", "install"], hi: 2, ok: "installBtn" },
-    samsung: { bar: "bottom", icon: "menu", menu: ["bookmarks", "history", "addpage"], hi: 2, ok: "add" },
-    firefox: { bar: "top", icon: "dots", menu: ["newtab", "bookmarks", "addhome"], hi: 2, ok: "add" },
-    brave: { bar: "bottom", icon: "dots", menu: ["newtab", "bookmarks", "install"], hi: 2, ok: "installBtn" }
-  }
-};
-const detectBrowser = () => navigator.brave ? "brave" : /CriOS|Chrome/.test(ua) && !/SamsungBrowser|EdgA|EdgiOS/.test(ua) ? "chrome" : /FxiOS|Firefox/.test(ua) ? "firefox" : /SamsungBrowser/.test(ua) ? "samsung" : isIOS ? "safari" : "chrome";
-let gPlat = isAndroid ? "android" : "ios", gBrow = detectBrowser();
-function mockHTML(sp) {
-  const L = STR[getLang()].mr;
-  const btn = `<span class="hi" id="m-btn">${IC[sp.icon]}</span>`, addr = `<span class="addr">sousto.hrot.org</span>`;
-  const bar = sp.bar === "top" ? `<div class="bar top">${addr}${btn}</div>`
-    : `<div class="bar top">${addr}</div><div class="bar">${sp.center ? `${IC.back}<span style="opacity:.4">${IC.right}</span>${btn}${IC.book}${IC.tabs}` : `${IC.back}<span style="opacity:.4">${IC.right}</span>${IC.plus}${IC.tabs}${btn}`}</div>`;
-  const rows = sp.menu.map((k, i) => `<div class="row ${i === sp.hi ? "hi2" : ""}">${esc(L[k])}</div>`).join("");
-  return `<div class="mock" id="mock">${bar}<div class="${sp.bar === "top" ? "menu" : "msheet"}" id="m-sheet">${rows}</div>
-    <div class="confirm" id="m-conf"><div class="ap"><div>${LOGO()}</div><b>Sousto</b></div><div class="ct"><span>${t("cancel")}</span><b class="hi">${esc(sp.ok === "add" ? t("add") : L.installBtn)}</b></div></div></div>`;
-}
-function mountGuide(root) {
-  const box = root.querySelector("#guide"); if (!box) return;
-  if (!BROWSERS[gPlat].includes(gBrow)) gBrow = BROWSERS[gPlat][0];
-  const toSafari = !!GUIDES[gPlat][gBrow].safari, sp = toSafari ? GUIDES.ios.safari : GUIDES[gPlat][gBrow];
-  const steps = STR[getLang()].guide[gPlat][toSafari ? "safari" : gBrow];
-  const url = location.origin + location.pathname;
-  box.innerHTML = `<div class="fld"><span>${t("pickBrowser")}</span><div class="seg" role="group"><button data-gp="ios" aria-pressed="${gPlat === "ios"}">iPhone</button><button data-gp="android" aria-pressed="${gPlat === "android"}">Android</button></div></div>
-    <div class="pills">${BROWSERS[gPlat].map(b => `<button class="pill" data-gb="${b}" aria-pressed="${b === gBrow}">${BNAME[b]}</button>`).join("")}</div>
-    ${toSafari ? `<div class="msg warn" style="display:grid;gap:10px"><b>${t("braveIosT")}</b><span>${t("braveIosS")}</span>
-      <div class="row2" style="flex-wrap:wrap"><a class="btn small" href="x-safari-${esc(url)}" style="text-decoration:none">${t("openSafari")}</a><button class="btn ghost small" id="g-copy">${t("copyLink")}</button></div></div><b>${t("thenSafari")}</b>` : ""}
-    ${mockHTML(sp)}${steps.map((k, i) => `<div class="stepbox" data-gs="${i}"><span class="n">${i + 1}</span><span>${esc(k)}</span></div>`).join("")}
-    ${gPlat === "ios" && gBrow !== "safari" && !toSafari ? `<p class="small">${t("iosNote")}</p>` : ""}`;
-  box.querySelectorAll("[data-gp]").forEach(b => b.onclick = () => { gPlat = b.dataset.gp; gBrow = gPlat === "ios" ? (isIOS ? detectBrowser() : "safari") : (isAndroid ? detectBrowser() : "chrome"); mountGuide(root); });
-  box.querySelectorAll("[data-gb]").forEach(b => b.onclick = () => { gBrow = b.dataset.gb; mountGuide(root); });
-  const gc = box.querySelector("#g-copy");
-  if (gc) gc.onclick = async () => { try { await navigator.clipboard.writeText(url); toast(t("linkCopied")); } catch (_) { toast(url); } };
-  clearInterval(guideTimer);
-  let f = 0;
-  const show = () => {
-    box.querySelector("#m-sheet")?.classList.toggle("on", f === 1);
-    box.querySelector("#m-conf")?.classList.toggle("on", f === 2);
-    box.querySelector("#m-btn")?.classList.toggle("hi", f === 0);
-    box.querySelectorAll("[data-gs]").forEach(x => x.classList.toggle("on", +x.dataset.gs === f));
-    f = (f + 1) % 3;
-  };
-  show();
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) guideTimer = setInterval(() => { if (!box.isConnected) return clearInterval(guideTimer); show(); }, 2200);
-}
+/* install guide: the animated phone lives in guide.js (same file as in Panev) */
+const GD = makeGuide({ name: "Sousto", host: "sousto.hrot.org", logo: () => LOGO(), t, getLang, esc, toast: (...a) => toast(...a), isIOS, isAndroid });
+const mountGuide = root => GD.mount(root);
 
 /* main screen */
 let lastF = 0;
@@ -1600,7 +1546,7 @@ function openSettings() {
   sh.querySelector("#s-ok").onclick = () => { readAll(); readW(); if (ST.body.weight !== w0) logWeight(ST.body.weight); saveST(); closeSheet(); renderMain(); };
   sh.querySelector("#s-pv").onclick = e => { ST.panev = !ST.panev; e.currentTarget.setAttribute("aria-checked", ST.panev); saveST(); };
   const inst = sh.querySelector("#inst"); if (inst) inst.onclick = () => { installEvt.prompt(); installEvt = null; };
-  if (sh.querySelector("#guide")) { mountGuide(sh); sheetCleanup = () => clearInterval(guideTimer); }
+  if (sh.querySelector("#guide")) { mountGuide(sh); sheetCleanup = () => GD.stop(); }
   sh.querySelector("#exp").onclick = () => download(backupBlob(), `sousto-${S.dayKey(new Date())}.json`);
   sh.querySelector("#send").onclick = sendBackup;
   sh.querySelector("#csv").onclick = exportCSV;
