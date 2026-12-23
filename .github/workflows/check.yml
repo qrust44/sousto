@@ -1,0 +1,16 @@
+# Při každém pushi: verze sedí všude (aplikace, sw.js, version.json), offline kopie a odkazy míří na existující soubory, jediná Bitcoin adresa.
+name: Kontrola
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verze a soubory
+        run: python3 tools/check.py
