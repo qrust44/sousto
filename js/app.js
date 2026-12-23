@@ -8,7 +8,7 @@ import { loadPack, findCode, searchPack } from "./offline.js";
 import { loadChains, chainItem, chainRow, searchChains } from "./chains.js";
 import { makeGuide } from "./guide.js";
 
-const VERSION = "1.23.3";
+const VERSION = "1.23.4";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -270,9 +270,9 @@ const SUPPORT = {
   ln: "lno1zrxq8pjw7qjlm68mtp7e3yvxee4y5xrgjhhyf2fxhlphpckrvevh50u0qf8wf4dr6hkqmts2jhgcpwdnfqpcraqlqqwqqjk7s42kkpkn8n5jyqsrgzxysd2hzugpf3n3v3vj4zccx5nl9xp54lshmfzvna29kjn2gx5sqvchwf4kwq4lnlh5cn5zmdhherp30zje34wzvhm3252aty7mv6ly3sslpwxmreafwe9sgcw8uq2wy66mereeqtlxwj92lucxztn8hpph78mg3mka9cevx8ghneelfws8vq7c20qlkqqstprv3gz5ewcy5sage5cc05n9yq",
   xmr: "88o72i7Kh4nXmn4V6BA5sFc8zXgGzRp5CGmpEByrwvv6Dcmt3yEtfYXfVssFcgQpZRZvhoqNBDXdkYFj7MGzhfnjHdg49Rv"
 };
-// Version, state and code: under "Made by" everywhere it shows. Keep STATE true to where the app is (Hrot's rule).
-const STATE = "stLive";
-const verHTML = () => `<span class="ver">${t("version")} ${VERSION} · <i class="st"></i>${t(STATE)} · <a href="https://github.com/qrust44/sousto" target="_blank" rel="noopener">${t("srcGh")}</a></span>`;
+// Version, state and code: under "Made by" everywhere it shows. The state shows only before a release (Hrot's rule).
+const STATE = ""; // empty = released, nothing is shown; otherwise an i18n key, e.g. "in preparation"
+const verHTML = () => `<span class="ver">${t("version")} ${VERSION}${STATE ? ` · <i class="st"></i>${t(STATE)}` : ""} · <a href="https://github.com/qrust44/sousto" target="_blank" rel="noopener">${t("srcGh")}</a></span>`;
 const creditsHTML = () => `<div class="credits"><a class="made" href="https://hrot.org/" target="_blank" rel="noopener">${t("madeBy")} <img src="icons/hrot-star.svg" width="17" height="23" alt=""> Hrot ${t("and")} Claude</a><button class="supbtn" data-support>${t("support")}</button></div>`;
 function openSupport() {
   const pay = [["bmc", "Buy Me a Coffee", "☕ " + t("supBmc")], ["liberapay", "Liberapay", "♥ " + t("supLp")]];
