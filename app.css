@@ -421,3 +421,4 @@ details summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
 .offrow{display:flex;gap:12px;align-items:flex-start;background:var(--soft);border-radius:16px;padding:12px 14px}.offrow span{display:grid;gap:2px}.offrow small{color:var(--mut);font-size:13px;line-height:1.35}
 .pvp{margin:10px 0 2px;width:100%;font-size:15px;min-height:46px}
 .dark .idea .it small{color:#d3dec5}
+.ver .st{display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:5px;vertical-align:1px;opacity:.75}.ver a{color:inherit}
