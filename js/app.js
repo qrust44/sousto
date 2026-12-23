@@ -8,7 +8,7 @@ import { loadPack, findCode, searchPack } from "./offline.js";
 import { loadChains, chainItem, chainRow, searchChains } from "./chains.js";
 import { makeGuide } from "./guide.js";
 
-const VERSION = "1.23.2";
+const VERSION = "1.23.3";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -302,22 +302,27 @@ function renderDesk() {
   const url = location.origin + location.pathname;
   document.body.classList.add("deskmode");
   const FI = [IC.scan, IC.target, IC.bars, IC.star, IC.phone, IC.lock];
+  const shot = `img/app-${getLang() === "cs" ? "cs" : "en"}-${document.documentElement.classList.contains("dark") ? "dark" : "light"}.webp`;
   app.innerHTML = `<div class="dk">
     <header class="dk-h"><div class="brand">${WORD()}</div>
       <div class="seg" role="group" aria-label="${t("language")}"><button data-l="en" aria-pressed="${getLang() === "en"}">EN</button><button data-l="cs" aria-pressed="${getLang() === "cs"}">CS</button></div></header>
-    <section class="dk-main">
+    <section class="dk-hero">
       <div class="dk-txt">
-        <h1>${t("deskH")}</h1>
+        <h1>${t("deskH").replace(/([.!?]) /, "$1<br>")}</h1>
         <p class="lead">${t("deskLead")}</p>
-        <div class="chips">${["chipFree", "chipNoAcc", "chipNoAds", "chipOffline"].map(k => `<span>${t(k)}</span>`).join("")}</div>
-        <div class="free"><b><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="var(--pis)"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="var(--pick)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>${t("deskFreeT")}</b><span>${t("deskFreeS")}</span></div>
-        <div class="feats">${[1, 2, 3, 4, 5, 6].map(i => `<div class="ft"><span>${FI[i - 1]}</span><div><b>${t("f" + i + "t")}</b><p>${t("f" + i + "d")}</p></div></div>`).join("")}</div>
+        <ul class="chips">${["chipNoAcc", "chipNoAds", "chipOffline"].map(k => `<li>${t(k)}</li>`).join("")}</ul>
+        <div class="dk-qr">
+          <div class="qrbox"><canvas id="qr" width="560" height="560" aria-label="QR"></canvas><div class="qrlogo">${LOGO("ql")}</div></div>
+          <div><h2>${t("qrT")}</h2><p>${t("qrS")}</p><div class="url">${esc(url.replace(/^https?:\/\//, ""))}</div></div>
+        </div>
+        <button class="link" id="anyway">${t("desktopAnyway")} →</button>
       </div>
-      <div class="dk-qr"><div class="qrcard">
-        <h2>${t("qrT")}</h2><p>${t("qrS")}</p>
-        <div class="qrbox"><canvas id="qr" width="560" height="560" aria-label="QR"></canvas><div class="qrlogo">${LOGO("ql")}</div></div>
-        <div class="url">${esc(url.replace(/^https?:\/\//, ""))}</div>
-      </div><button class="link" id="anyway">${t("desktopAnyway")}</button></div>
+      <div class="dk-ph"><div class="phone"><img src="${shot}" width="310" height="671" alt="${esc(t("deskShotAlt"))}"></div></div>
+    </section>
+    <section class="dk-more">
+      <h2>${t("deskFreeT")}</h2>
+      <p class="lead">${t("deskFreeS")}</p>
+      <div class="feats">${[1, 2, 3, 4, 5, 6].map(i => `<div class="ft"><span>${FI[i - 1]}</span><h3>${t("f" + i + "t")}</h3><p>${t("f" + i + "d")}</p></div>`).join("")}</div>
     </section>
     <footer class="dk-f">${creditsHTML()}<span>${verHTML()} · ${t("deskFoot")} · <a href="./kalorie/">${t("calPages")}</a></span></footer></div>`;
   app.querySelectorAll("[data-l]").forEach(b => b.onclick = () => { setLang(b.dataset.l); ST.lang = b.dataset.l; saveST(); render(); });
