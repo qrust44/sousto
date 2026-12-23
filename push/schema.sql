@@ -13,3 +13,10 @@ CREATE TABLE IF NOT EXISTS foods (
 CREATE INDEX IF NOT EXISTS foods_code ON foods (code);
 CREATE INDEX IF NOT EXISTS foods_skey ON foods (skey);
 CREATE TABLE IF NOT EXISTS food_sent (day TEXT NOT NULL, who TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, who));
+
+-- Backups with a code: the phone encrypts everything before it leaves, the server keeps only the
+-- ciphertext under id = hash of a token derived from the code (the code itself never comes here).
+-- Big backups are split into parts (a D1 row holds at most 2 MB). Untouched for 400 days: deleted.
+CREATE TABLE IF NOT EXISTS backups (id TEXT PRIMARY KEY, parts INTEGER NOT NULL, size INTEGER NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS backup_parts (id TEXT NOT NULL, i INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (id, i));
+CREATE TABLE IF NOT EXISTS bk_sent (day TEXT NOT NULL, who TEXT NOT NULL, n INTEGER NOT NULL, fresh INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, who));

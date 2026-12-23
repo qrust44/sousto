@@ -2,8 +2,9 @@ import { STR, t, setLang, getLang, fmt, fmt1, detectLang } from "./i18n.js";
 import { FOODS, norm, DIETS, fits, isFV, fvKind, IDEAS, ideaFits } from "./foods.js";
 import * as S from "./store.js";
 import { startScan, lookupOFF, searchOFF, validEAN } from "./scan.js";
+import * as C from "./cloud.js";
 
-const VERSION = "1.17.0";
+const VERSION = "1.18.0";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -325,7 +326,7 @@ function renderOb() {
   if (s === 0) {
     body = `<div class="hello"><div class="word">${WORD()}</div><div class="tag">${t("tagline")}</div>
       <div class="seg" role="group" aria-label="${t("language")}"><button data-l="en" aria-pressed="${getLang() === "en"}">English</button><button data-l="cs" aria-pressed="${getLang() === "cs"}">Čeština</button></div></div>`;
-    foot = `<button class="btn" data-ob="next">${t("start")}</button><p class="sub" style="text-align:center;font-size:14px;margin:4px 0 0">${t("noAccount")}</p>`;
+    foot = `<button class="btn" data-ob="next">${t("start")}</button><p class="sub" style="text-align:center;font-size:14px;margin:4px 0 0">${t("noAccount")}</p><button class="link" id="ob-bk" style="justify-self:center">${t("bkHave")}</button>`;
   } else if (s === 1) {
     body = `<h1>${t("obTrackT")}</h1><p class="sub">${t("obTrackS")}</p><div class="opts" role="radiogroup">${["kcal", "protein", "macros", "all"].map(v => opt("track", v, ob.track, t("trk_" + v), t("trk_" + v + "_d"))).join("")}</div>`;
   } else if (s === 2) {
@@ -393,6 +394,7 @@ function readBody(root, body) {
 }
 function bindOb() {
   app.querySelectorAll("[data-l]").forEach(b => b.onclick = () => { setLang(b.dataset.l); ST.lang = b.dataset.l; saveST(); renderOb(); });
+  const obk = $("#ob-bk"); if (obk) obk.onclick = () => openRestore();
   app.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => {
     const k = b.dataset.pick, v = b.dataset.v;
     if (k === "track" || k === "goal" || k === "diet") ob[k] = v; else ob.body[k] = +v;
@@ -1283,7 +1285,100 @@ function openShop() {
 }
 
 /* ---------- backup, moving to another phone, spreadsheet ---------- */
-const backupBlob = () => new Blob([JSON.stringify({ app: "sousto", v: 1, exported: new Date().toString(), data: S.dump() }, null, 1)], { type: "application/json" });
+// Everything except the backup code: a backup file shouldn't carry the key to the other backup.
+const ownData = () => { const d = S.dump(); delete d.cloud; return d; };
+const backupBlob = () => new Blob([JSON.stringify({ app: "sousto", v: 1, exported: new Date().toString(), data: ownData() }, null, 1)], { type: "application/json" });
+
+/* ---------- backup with a code (js/cloud.js) ----------
+   On: the code lives on this phone ("cloud" key) and an encrypted copy goes to the server at most every
+   12 hours while the app is open, only when something changed (and at least once a month, so it isn't
+   deleted after 400 days). On a new phone: "I have a backup code" brings everything back. */
+const cloud = () => { const c = S.get("cloud", null); return isObj(c) && typeof c.code === "string" && C.readCode(c.code) ? c : null; };
+let cloudBusy = false;
+async function cloudSync(force) {
+  const c = cloud(); if (!c || cloudBusy || !ST.onboarded) return false;
+  if (!force && Date.now() - Math.max(c.last || 0, c.checked || 0) < 12 * 36e5) return false;
+  cloudBusy = true;
+  try {
+    const data = ownData(), h = await C.hashText(JSON.stringify(data));
+    if (!force && h === c.h && Date.now() - (c.last || 0) < 30 * 864e5) { S.set("cloud", { ...c, checked: Date.now() }); return false; }
+    const r = await C.put(PUSH_URL + "/bk", c.code, JSON.stringify({ app: "sousto", v: 1, exported: new Date().toString(), data }));
+    if (cloud()?.code === c.code) S.set("cloud", { ...cloud(), last: r.updated || Date.now(), checked: Date.now(), h });
+    return true;
+  } catch (e) { if (force) throw e; return false; }
+  finally { cloudBusy = false; }
+}
+const bkErr = e => t(e?.status === 404 ? "bkNone" : e?.message === "decrypt" ? "bkBad" : e?.status === 429 ? "bkLimit" : e?.status === 507 ? "bkFull" : "bkNet");
+function bkWhen(ms) {
+  if (!ms) return t("bkNever");
+  const d = new Date(ms), lc = getLang() === "cs" ? "cs-CZ" : "en-GB", tm = d.toLocaleTimeString(lc, { hour: "2-digit", minute: "2-digit" });
+  return t("bkLast", { when: S.dayKey(d) === todayKey() ? t("today").toLowerCase() + " " + tm : d.toLocaleDateString(lc, { day: "numeric", month: "long" }) + " " + tm });
+}
+function bkHTML() {
+  const c = cloud();
+  if (!c) return `<p class="small" style="margin:0">${t("bkIntro")}</p><button class="btn small" id="bk-on">${t("bkOn")}</button><button class="btn ghost small" id="bk-rest">${t("bkHave")}</button>`;
+  return `<p class="small" style="margin:0"><b>${t("bkIsOn")}</b> ${esc(bkWhen(c.last))}</p>
+    <div class="row2 wrap"><button class="btn ghost small" id="bk-now">${t("bkNow")}</button><button class="btn ghost small" id="bk-code">${t("bkShow")}</button></div>
+    <button class="btn ghost small" id="bk-off" style="color:var(--ras)">${t("bkOff")}</button>`;
+}
+function bindBk(sh, before) {
+  const box = sh.querySelector("#bkg"); if (!box) return;
+  const draw = () => { box.querySelector(".bkb").innerHTML = bkHTML(); bindBk(sh, before); };
+  const q = id => box.querySelector(id);
+  if (q("#bk-on")) q("#bk-on").onclick = () => { before(); showCode(C.newCode(), true); };
+  if (q("#bk-rest")) q("#bk-rest").onclick = () => { before(); openRestore(); };
+  if (q("#bk-code")) q("#bk-code").onclick = () => { before(); showCode(cloud().code, false); };
+  if (q("#bk-now")) q("#bk-now").onclick = async () => {
+    const b = q("#bk-now"); b.disabled = true;
+    try { await cloudSync(true); toast(t("bkSaved")); draw(); } catch (e) { toast(bkErr(e)); b.disabled = false; }
+  };
+  const off = q("#bk-off");
+  if (off) off.onclick = async () => {
+    if (!off.dataset.armed) { off.dataset.armed = "1"; off.textContent = t("bkOffQ"); off.classList.remove("ghost"); off.classList.add("ras"); off.style.color = ""; return; }
+    off.disabled = true;
+    try { await C.del(PUSH_URL + "/bk", cloud().code); S.del("cloud"); draw(); toast(t("bkOffDone")); }
+    catch (e) { off.disabled = false; toast(bkErr(e)); }
+  };
+}
+// The code, big, to write down. The first time, the backup starts only once they say they have it.
+function showCode(code, first) {
+  const sh = openSheet(t("bkCodeT"), `<p class="sub" style="margin:0">${t(first ? "bkCodeS1" : "bkCodeS")}</p>
+    <div class="bkcode" id="bk-c">${esc(code)}</div>
+    <div class="row2 wrap"><button class="btn ghost small" id="bk-copy">${t("bkCopy")}</button>${navigator.share ? `<button class="btn ghost small" id="bk-share">${t("bkSave")}</button>` : ""}</div>
+    <div class="msg warn">${t("bkLose")}</div>`,
+    `<button class="btn" id="bk-go">${t(first ? "bkGo" : "done")}</button>`);
+  sh.querySelector("#bk-copy").onclick = async () => { try { await navigator.clipboard.writeText(code); toast(t("bkCopied")); } catch (_) { getSelection().selectAllChildren(sh.querySelector("#bk-c")); } };
+  const shr = sh.querySelector("#bk-share"); if (shr) shr.onclick = () => navigator.share({ text: t("bkShareTxt", { code }) }).catch(() => {});
+  sh.querySelector("#bk-go").onclick = () => {
+    closeSheet();
+    if (!first) return;
+    S.set("cloud", { code, last: 0, h: "" });
+    toast(t("bkOnDone"));
+    cloudSync(true).then(() => toast(t("bkSaved"))).catch(e => toast(bkErr(e) + " " + t("bkLater")));
+  };
+}
+function openRestore() {
+  const has = S.keys().some(k => /^d:/.test(k));
+  const sh = openSheet(t("bkRestT"), `<p class="sub" style="margin:0">${t("bkRestS")}</p>
+    <label class="fld"><span>${t("bkCodeL")}</span><div class="inp"><input id="bk-in" type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" style="font-family:ui-monospace,Menlo,monospace"></div></label>
+    <p class="small" id="bk-msg" role="status" style="margin:0"></p>${has ? `<div class="msg warn">${t("bkRestWarn")}</div>` : ""}`,
+    `<button class="btn" id="bk-get">${t("bkRestB")}</button>`);
+  const inp = sh.querySelector("#bk-in"), msg = sh.querySelector("#bk-msg"), btn = sh.querySelector("#bk-get");
+  const go = async () => {
+    const code = C.readCode(inp.value);
+    if (!code) { msg.textContent = t("bkBad"); inp.focus(); return; }
+    btn.disabled = true; msg.textContent = t("bkLoading");
+    try {
+      const r = await C.get(PUSH_URL + "/bk", code), j = JSON.parse(r.text);
+      if (!isObj(j) || j.app !== "sousto" || !isObj(j.data)) throw new Error("decrypt");
+      S.restore(j.data); S.set("cloud", { code: C.fmtCode(code), last: r.updated || Date.now(), checked: Date.now(), h: "" });
+      ST = loadST(); applyTheme(); if (ST.lang) setLang(ST.lang);
+      ob = null; cur = S.dayKey(new Date()); closeSheet(); render(); toast(t("bkRestored"));
+    } catch (e) { btn.disabled = false; msg.textContent = bkErr(e); }
+  };
+  btn.onclick = go; inp.onkeydown = e => { if (e.key === "Enter") go(); };
+  setTimeout(() => inp.focus(), 300);
+}
 async function sendBackup() {
   const name = `sousto-${todayKey()}.json`, file = new File([backupBlob()], name, { type: "application/json" });
   try { if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: "Sousto" }); return; } } catch (e) { if (e?.name === "AbortError") return; }
@@ -1442,6 +1537,7 @@ function openSettings() {
       <label class="fld"><span>${t("tdur")}</span>${sel("s-dur", [30, 45, 60, 90], b.dur, v => v + " " + t("min"))}</label></div></div>
     ${standalone() ? "" : `<div class="setgrp"><h3>${t("installAgain")}</h3><div class="guide" id="guide"></div>${installEvt ? `<button class="btn ras small" id="inst">${t("installNow")}</button>` : ""}</div>`}
     <div class="setgrp"><h3>Panev</h3><div class="offrow"><button class="tgl" id="s-pv" role="switch" aria-checked="${ST.panev}" aria-labelledby="s-pvl"><i></i></button><span><b id="s-pvl">${t("panevSet")}</b><small>${t(isAndroid ? "panevSetA" : "panevSetS")}</small></span></div></div>
+    <div class="setgrp" id="bkg"><h3>${t("bkT")}</h3><div class="bkb" style="display:grid;gap:10px">${bkHTML()}</div></div>
     <div class="setgrp"><h3>${t("data")}</h3><p class="small">${t("privacy")}</p>
       <button class="btn ghost small" id="exp">${t("exportD")}</button>
       <label class="btn ghost small" style="cursor:pointer">${t("importD")}<input id="imp" type="file" accept="application/json,.json" class="hide"></label>
@@ -1502,14 +1598,16 @@ function openSettings() {
     } catch (_) { toast(t("importBad")); }
   };
   sh.querySelector("#wipe").onclick = () => wipeConfirm(sh.querySelector("#wipe"));
+  bindBk(sh, () => { readAll(); saveST(); });
 }
 // Two taps to delete: the button turns into the question.
 function wipeConfirm(btn) {
   if (btn.dataset.armed) {
+    const c = cloud(); if (c) C.del(PUSH_URL + "/bk", c.code).catch(() => {});
     S.wipe(); ST = structuredClone(DEF); applyTheme(); setLang(detectLang()); ST.lang = getLang(); closeSheet(); cur = S.dayKey(new Date()); render(); return;
   }
   btn.dataset.armed = "1"; btn.classList.remove("ghost"); btn.classList.add("ras"); btn.style.color = ""; btn.style.height = "auto"; btn.style.padding = "12px 16px"; btn.style.fontSize = "14px";
-  btn.textContent = t("wipeQ");
+  btn.textContent = t("wipeQ") + (cloud() ? " " + t("wipeQbk") : "");
 }
 
 /* ---------- a recipe from Panev (panev.hrot.org) ---------- */
@@ -1577,6 +1675,7 @@ addEventListener("hashchange", recipeFromHash);
   setLang(ST.lang || detectLang());
   render();
   setTimeout(shareWaiting, 5000);
+  setTimeout(() => cloudSync(), 4000); setInterval(() => { if (document.visibilityState === "visible") cloudSync(); }, 36e5);
   // Intro: "sous t" rises, the last o is drawn as the ring and bitten, then the app shows.
   const sp = document.getElementById("splash");
   if (sp) {
@@ -1596,7 +1695,7 @@ addEventListener("hashchange", recipeFromHash);
     let hadCtl = !!navigator.serviceWorker.controller, swap = false;
     const reload = () => { if (!swap) return; swap = false; location.reload(); };
     navigator.serviceWorker.addEventListener("controllerchange", () => { if (!hadCtl) { hadCtl = true; return; } swap = true; if (!sheetEl && ST.onboarded && !document.querySelector("input:focus, textarea:focus")) reload(); });
-    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") reload(); else navigator.serviceWorker.getRegistration().then(r => r?.update()).catch(() => {}); });
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") reload(); else cloudSync(), navigator.serviceWorker.getRegistration().then(r => r?.update()).catch(() => {}); });
     navigator.serviceWorker.register("sw.js").then(remDaily).catch(() => {});
     navigator.serviceWorker.addEventListener("message", e => { if (e.data?.go) { closeSheet(true); goTo(e.data.go); } });
   }

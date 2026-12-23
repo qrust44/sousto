@@ -15,6 +15,9 @@
 // so everyone finds it; GET /foods?q=... searches them, GET /foods?code=... looks up a barcode.
 // Table foods; food_sent(day, who, n) caps how many one address adds a day. A bad entry is hidden by
 // setting hidden = 1 (D1 console), it then never shows again and the same name can't be added again.
+//
+// And: backups with a code (POST /bk). The phone encrypts the backup with a key from the code before
+// sending it; here it is just ciphertext under a hash. Tables backups, backup_parts, bk_sent.
 
 const ORIGINS = ["https://sousto.hrot.org", "http://localhost:8766"];
 const PUSH_HOSTS = /(^|\.)(push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/;
@@ -185,6 +188,56 @@ async function findFoods(env, url, origin) {
   return new Response(JSON.stringify(rows.map(toFood)), { headers });
 }
 
+/* ---------- backups with a code ---------- */
+// POST /bk {t, op: "put" | "get" | "del", d}. t is 64 hex characters the phone derives from the code;
+// d is the encrypted backup in base64. Nothing here can read it.
+const BK_MAX = 8_000_000, BK_PART = 1_000_000, BK_PUT_PER_DAY = 30, BK_NEW_PER_DAY = 5, BK_TOTAL = 4e9;
+async function backup(env, req, origin) {
+  if (+(req.headers.get("Content-Length") || 0) > BK_MAX + 1000) return json({ error: "size" }, 413, origin);
+  let b; try { b = await req.json(); } catch (_) { return json({ error: "json" }, 400, origin); }
+  if (typeof b?.t !== "string" || !/^[0-9a-f]{64}$/.test(b.t)) return json({ error: "token" }, 400, origin);
+  const id = await sha("bk:" + b.t);
+  if (b.op === "get") {
+    const head = await env.DB.prepare("SELECT parts, updated FROM backups WHERE id = ?").bind(id).first();
+    if (!head) return json({ error: "none" }, 404, origin);
+    const rows = (await env.DB.prepare("SELECT data FROM backup_parts WHERE id = ? ORDER BY i").bind(id).all()).results;
+    if (rows.length !== head.parts) return json({ error: "none" }, 404, origin);
+    return json({ d: rows.map(r => r.data).join(""), updated: head.updated }, 200, origin);
+  }
+  if (b.op === "del") {
+    await env.DB.batch([env.DB.prepare("DELETE FROM backups WHERE id = ?").bind(id), env.DB.prepare("DELETE FROM backup_parts WHERE id = ?").bind(id)]);
+    return json({ ok: true }, 200, origin);
+  }
+  if (b.op !== "put") return json({ error: "op" }, 400, origin);
+  const d = b.d;
+  if (typeof d !== "string" || d.length < 40 || d.length > BK_MAX || !/^[A-Za-z0-9+/]+={0,2}$/.test(d)) return json({ error: "data" }, 400, origin);
+  const day = new Date().toISOString().slice(0, 10), who = await sha(req.headers.get("CF-Connecting-IP") || "?");
+  const [used, had] = await Promise.all([env.DB.prepare("SELECT n, fresh FROM bk_sent WHERE day = ? AND who = ?").bind(day, who).first(),
+    env.DB.prepare("SELECT created FROM backups WHERE id = ?").bind(id).first()]);
+  if ((used?.n || 0) >= BK_PUT_PER_DAY || (!had && (used?.fresh || 0) >= BK_NEW_PER_DAY)) return json({ error: "limit" }, 429, origin);
+  if (!had && ((await env.DB.prepare("SELECT COALESCE(SUM(size), 0) AS s FROM backups").first())?.s || 0) > BK_TOTAL) return json({ error: "full" }, 507, origin);
+  const parts = []; for (let i = 0; i < d.length; i += BK_PART) parts.push(d.slice(i, i + BK_PART));
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM backup_parts WHERE id = ?").bind(id),
+    ...parts.map((x, i) => env.DB.prepare("INSERT INTO backup_parts (id, i, data) VALUES (?, ?, ?)").bind(id, i, x)),
+    env.DB.prepare("INSERT INTO backups (id, parts, size, created, updated) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET parts = excluded.parts, size = excluded.size, updated = excluded.updated").bind(id, parts.length, d.length, had?.created || now, now),
+    env.DB.prepare("INSERT INTO bk_sent (day, who, n, fresh) VALUES (?, ?, 1, ?) ON CONFLICT(day, who) DO UPDATE SET n = n + 1, fresh = fresh + excluded.fresh").bind(day, who, had ? 0 : 1)
+  ]);
+  return json({ ok: true, updated: now }, 200, origin);
+}
+// Once a day: backups nobody touched for 400 days go, and the daily counters older than a week.
+async function cleanup(env) {
+  const old = Date.now() - 400 * 864e5, week = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM backup_parts WHERE id IN (SELECT id FROM backups WHERE updated < ?)").bind(old),
+    env.DB.prepare("DELETE FROM backups WHERE updated < ?").bind(old),
+    env.DB.prepare("DELETE FROM bk_sent WHERE day < ?").bind(week),
+    env.DB.prepare("DELETE FROM food_sent WHERE day < ?").bind(week),
+    env.DB.prepare("DELETE FROM off_sent WHERE day < ?").bind(week)
+  ]);
+}
+
 async function handle(req, env, ctx) {
   const origin = req.headers.get("Origin") || "", url = new URL(req.url);
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin) });
@@ -192,6 +245,7 @@ async function handle(req, env, ctx) {
   if (req.method === "GET" && url.pathname === "/foods") return findFoods(env, url, origin);
   if (req.method !== "POST") return json({ error: "method" }, 405, origin);
   if (!ORIGINS.includes(origin)) return json({ error: "origin" }, 403, origin);
+  if (url.pathname === "/bk") return backup(env, req, origin);
   if (+(req.headers.get("Content-Length") || 0) > 8000) return json({ error: "size" }, 413, origin);
   let b; try { b = await req.json(); } catch (_) { return json({ error: "json" }, 400, origin); }
   if (url.pathname === "/off") return sendOff(env, req, b, origin);
@@ -234,6 +288,7 @@ async function tick(env, when) {
     const rows = (await env.DB.prepare("SELECT s.id, s.endpoint, s.p256dh, s.auth, sl.k FROM slots sl JOIN subs s ON s.id = sl.sub WHERE sl.tz = ? AND sl.min = ? AND (sl.dow = -1 OR sl.dow = ?)").bind(tz, min, dow).all()).results;
     for (const s of rows) jobs.push(send(env, s, s.k).catch(() => 0));
   }
+  if (when.getUTCHours() === 3 && when.getUTCMinutes() === 17) jobs.push(cleanup(env).catch(() => 0));
   await Promise.all(jobs);
 }
 

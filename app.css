@@ -422,3 +422,4 @@ details summary{cursor:pointer;min-height:36px;display:flex;align-items:center}
 .pvp{margin:10px 0 2px;width:100%;font-size:15px;min-height:46px}
 .dark .idea .it small{color:#d3dec5}
 .ver .st{display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:5px;vertical-align:1px;opacity:.75}.ver a{color:inherit}
+.bkcode{font:600 19px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.5px;text-align:center;padding:16px 10px;background:var(--soft);border-radius:14px;user-select:all;-webkit-user-select:all;word-break:break-all}
