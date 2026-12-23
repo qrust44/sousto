@@ -177,7 +177,8 @@ async function findFoods(env, url, origin) {
     const r = await env.DB.prepare("SELECT " + COLS + " FROM foods WHERE code = ? AND hidden = 0").bind(code).first();
     return new Response(JSON.stringify(r ? [toFood(r)] : []), { headers });
   }
-  const words = fold(url.searchParams.get("q")).split(" ").filter(w => w.length >= 2).slice(0, 5).map(stem);
+  // At most 5 words of up to 30 letters; "%" would be a wildcard in LIKE, so it's left out of the search.
+  const words = fold(String(url.searchParams.get("q") || "").slice(0, 100)).replace(/%/g, " ").split(" ").filter(w => w.length >= 2).slice(0, 5).map(w => stem(w.slice(0, 30)));
   if (!words.length) return new Response("[]", { headers });
   const rows = (await env.DB.prepare("SELECT " + COLS + " FROM foods WHERE hidden = 0 AND " + words.map(() => "skey LIKE ?").join(" AND ") + " ORDER BY (skey LIKE ?) DESC, length(name) LIMIT 20")
     .bind(...words.map(w => "%" + w + "%"), words[0] + "%").all()).results;

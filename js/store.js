@@ -33,10 +33,15 @@ let lsTimer = 0;
 const flushLS = () => { try { localStorage.setItem("sousto", JSON.stringify(Object.fromEntries(mem))); } catch (_) {} };
 
 export const get = (k, d) => mem.has(k) ? mem.get(k) : d;
+// When the phone refuses to save (storage full, or the browser cleared it), the app is told once,
+// so it can say so instead of losing entries quietly. A copy goes to localStorage, if it still fits.
+let onFail = null, failed = false;
+export const onWriteFail = f => { onFail = f; };
+const fail = () => { flushLS(); if (!failed) { failed = true; try { onFail?.(); } catch (_) {} } };
 export function set(k, v) {
   mem.set(k, v);
   if (db) {
-    try { db.transaction(OS, "readwrite").objectStore(OS).put(JSON.parse(JSON.stringify(v)), k); } catch (_) {}
+    try { const tx = db.transaction(OS, "readwrite"); tx.objectStore(OS).put(JSON.parse(JSON.stringify(v)), k); tx.onabort = tx.onerror = fail; } catch (_) { fail(); }
   } else { clearTimeout(lsTimer); lsTimer = setTimeout(flushLS, 200); }
 }
 export function del(k) {

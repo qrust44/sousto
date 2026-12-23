@@ -3,7 +3,7 @@ import { FOODS, norm, DIETS, fits, isFV, fvKind, IDEAS, ideaFits } from "./foods
 import * as S from "./store.js";
 import { startScan, lookupOFF, searchOFF, validEAN } from "./scan.js";
 
-const VERSION = "1.16.1";
+const VERSION = "1.16.2";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -183,11 +183,14 @@ const searchWords = text => norm(text).split(/[\s,]+/).filter(Boolean).map(w => 
 // Foods other people saved in Sousto (Sousto's server). Barcode ones keep their barcode, the rest get "s:<id>".
 const fromSousto = f => ({ code: f.code || "s:" + f.id, src: "sousto", name: String(f.name || "").slice(0, 120), brand: String(f.brand || "").slice(0, 80),
   per: cleanN(f.per || {}), serving: num(f.serving, 0, 5000, null) || null });
+// The server checks what it stores, but the app doesn't take numbers no label could have either.
+const saneFood = f => isObj(f) && f.name && isObj(f.per) && Number.isFinite(+f.per.kcal) && +f.per.kcal >= 0 && +f.per.kcal <= 900
+  && ["p", "c", "f", "fib", "sug", "salt"].every(k => f.per[k] == null || (+f.per[k] >= 0 && +f.per[k] <= 100));
 async function searchSousto(text, signal) {
   const r = await fetch(PUSH_URL + "/foods?q=" + encodeURIComponent(String(text).slice(0, 80)), { signal });
   if (!r.ok) throw new Error("http " + r.status);
   const j = await r.json();
-  return (Array.isArray(j) ? j : []).filter(f => f && f.name && f.per && Number.isFinite(+f.per.kcal)).map(fromSousto);
+  return (Array.isArray(j) ? j : []).filter(saneFood).map(fromSousto);
 }
 const prodItem = p => ({ ref: "p:" + p.code, name: p.name, sub: p.brand || "", per: p.per, portions: p.serving ? [{ g: p.serving, label: t("serving") }] : [] });
 
@@ -209,7 +212,7 @@ let sheetEl = null, scrimEl = null, sheetCleanup = null;
 function openSheet(title, body, foot = "", head = "") {
   closeSheet(true);
   scrimEl = document.createElement("div"); scrimEl.className = "scrim";
-  sheetEl = document.createElement("div"); sheetEl.className = "sheet"; sheetEl.setAttribute("role", "dialog"); sheetEl.setAttribute("aria-modal", "true");
+  sheetEl = document.createElement("div"); sheetEl.className = "sheet"; sheetEl.setAttribute("role", "dialog"); sheetEl.setAttribute("aria-modal", "true"); sheetEl.setAttribute("aria-label", String(title));
   sheetEl.innerHTML = `<div class="sh-h"><h2>${esc(title)}</h2>${head}<button class="icon" data-close aria-label="${t("close")}">${IC.x}</button></div><div class="sh-b">${body}</div>${foot ? `<div class="sh-f">${foot}</div>` : ""}`;
   // A sheet on its way out takes no more taps, however fast they come.
   const me = sheetEl; me.addEventListener("click", e => { if (sheetEl !== me) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
@@ -843,7 +846,7 @@ async function handleCode(code, msg) {
     if (p && !p.partial) { saveProduct(p); return openAmount(prodItem(p)); }
     // Not in Open Food Facts (yet): maybe someone saved it in Sousto.
     const mine = await fetch(PUSH_URL + "/foods?code=" + code).then(r => r.ok ? r.json() : []).catch(() => []);
-    if (Array.isArray(mine) && mine[0]?.per) { const f = fromSousto(mine[0]); saveProduct(f); return openAmount(prodItem(f)); }
+    if (Array.isArray(mine) && saneFood(mine[0])) { const f = fromSousto(mine[0]); saveProduct(f); return openAmount(prodItem(f)); }
     openProductForm({ code, name: p?.name || "", brand: p?.brand || "" }, true);
   } catch (_) {
     msg(navigator.onLine === false ? t("offline") : t("offline"), true);
@@ -978,7 +981,7 @@ function waterGoal(k = cur) {
 function waterHTML(d, k) {
   const goal = waterGoal(k); if (!goal) return "";
   const h = hydration(d), pc = clamp(h / goal * 100, 0, 100);
-  return `<div class="water"><button class="wopen" id="wopen" aria-label="${t("drinksT")}"><span class="wi">${IC.drop}</span><span class="nb wb"><span class="l"><span>${t("water")} ${IC.right}</span><span>${volN(h)} / ${fmtVL(goal)}</span></span><span class="bar"><i style="width:${pc}%"></i></span></span></button>
+  return `<div class="water"><button class="wopen" id="wopen"><span class="wi">${IC.drop}</span><span class="nb wb"><span class="l"><span>${t("water")} ${IC.right}</span><span>${volN(h)} / ${fmtVL(goal)}</span></span><span class="bar"><i style="width:${pc}%"></i></span></span></button>
     <button class="icon sm wp" id="wplus" aria-label="${t("waterMore", { v: fmtV(imp() ? defMl("water") : GLASS) })}">${IC.plus}</button></div>`;
 }
 const drinkName = k => t("dr_" + k);
@@ -1531,6 +1534,7 @@ addEventListener("hashchange", recipeFromHash);
 /* ---------- start ---------- */
 (async () => {
   await S.load();
+  S.onWriteFail(() => setTimeout(() => toast(t("saveFail")), 700));
   await recipeFromHash();
   ST = loadST(); applyTheme();
   setLang(ST.lang || detectLang());
