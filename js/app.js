@@ -3,8 +3,9 @@ import { FOODS, norm, DIETS, fits, isFV, fvKind, IDEAS, ideaFits } from "./foods
 import * as S from "./store.js";
 import { startScan, lookupOFF, searchOFF, validEAN } from "./scan.js";
 import * as C from "./cloud.js";
+import { loadPack, findCode, searchPack } from "./offline.js";
 
-const VERSION = "1.18.0";
+const VERSION = "1.19.0";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -714,6 +715,7 @@ function openSearch(opts = {}) {
   // Products from shops come from Open Food Facts while you type (3+ letters, after a short pause).
   // Foods other Sousto users saved come from Sousto's server at the same time.
   const shops = { key: "", list: [], state: "", comm: [] };
+  loadPack().then(() => { if (sheetEl && q.value.trim().length >= 3) draw(); });
   let shopT = 0, shopAbort = null;
   const askShops = s => {
     if (s.length >= 3 && shops.key === s) return;
@@ -745,7 +747,10 @@ function openSearch(opts = {}) {
     all = all.slice(0, 80);
     askShops(s);
     const cm = shops.key === s ? shops.comm.filter(p => !mine[p.code]).map(p => ({ ...prodItem(p), grp: "community", off: p })) : [];
-    const online = shops.key === s ? shops.list.filter(p => !mine[p.code] && !cm.some(c => c.off.code === p.code)).map(p => ({ ...prodItem(p), grp: "shops", off: p })) : [];
+    // Shop products in the app come first and right away; what Open Food Facts finds online is added after.
+    const packed = s.length >= 3 ? searchPack(words, getLang(), norm) : [];
+    const seen = new Set();
+    const online = shops.key === s ? [...packed, ...shops.list].filter(p => !mine[p.code] && !cm.some(c => c.off.code === p.code) && !seen.has(p.code) && seen.add(p.code)).slice(0, 40).map(p => ({ ...prodItem(p), grp: "shops", off: p })) : [];
     items = [...all, ...cm, ...online];
     let html = "", last = "";
     all.forEach((it, i) => { if ((!s || it.grp === "otherDiet") && it.grp !== last) { html += `<div class="grp">${t(it.grp)}</div>`; last = it.grp; } html += row(it, i); });
@@ -847,6 +852,9 @@ function openScan() {
 async function handleCode(code, msg) {
   const known = products()[code];
   if (known?.per) return openAmount(prodItem(known));
+  // The most scanned Czech products are in the app itself: found at once, also without signal.
+  const local = await findCode(code, getLang()).catch(() => null);
+  if (local?.per) { saveProduct(local); return openAmount(prodItem(local)); }
   msg(t("looking"));
   try {
     const p = await lookupOFF(code, getLang());
