@@ -5,9 +5,10 @@ import { startScan, lookupOFF, searchOFF, validEAN, scanImage } from "./scan.js"
 import { readLabel } from "./label.js";
 import * as C from "./cloud.js";
 import { loadPack, findCode, searchPack } from "./offline.js";
+import { loadChains, chainItem, chainRow, searchChains } from "./chains.js";
 import { makeGuide } from "./guide.js";
 
-const VERSION = "1.22.0";
+const VERSION = "1.23.0";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -581,6 +582,7 @@ function portionsFor(ref) {
   if (ref.startsWith("b:")) { const f = FOODS.find(x => x.id === ref); return f ? foodItem(f).portions : []; }
   if (ref.startsWith("p:")) { const p = products()[ref.slice(2)]; return p ? prodItem(p).portions : []; }
   if (ref.startsWith("r:")) { const r = recipeById(ref); return r ? recipeItem(r).portions : []; }
+  if (ref.startsWith("c:")) { const r = chainRow(ref.slice(2)); return r ? chainItem(r, getLang(), t("portionWord")).portions : []; }
   return [];
 }
 
@@ -677,12 +679,14 @@ function openSearch(opts = {}) {
   const pick = opts.pick;
   const sh = openSheet(pick ? t("pickIngr") : t("search"), `<div class="inp"><input id="q" type="search" placeholder="${t("searchPh")}" autocomplete="off" enterkeyhint="search"></div>${!pick && ST.panev && !isAndroid ? `<button class="btn ghost small pvp" id="pv-paste">${IC.copy} ${t("panevPaste")}</button>` : ""}<div id="res" class="list"></div>${pick ? "" : `<div class="row2 wrap"><button class="btn ghost small" id="mk">${IC.plus} ${t("createFood")}</button><button class="btn ghost small" id="mkr">${IC.book} ${t("newRecipe")}</button></div>`}`);
   const q = sh.querySelector("#q"), res = sh.querySelector("#res");
-  const row = (it, i) => `<button class="li" data-i="${i}"><span class="nm"><span>${esc(it.name)}</span><small>${esc([it.sub, it.ref?.startsWith("r:") ? t("recipePortion", { n: fmt(it.per.kcal * it.g / 100) }) : fmt(it.per.kcal) + " kcal / 100 g"].filter(Boolean).join(" · "))}</small></span><span class="plus">+</span></button>`;
+  const row = (it, i) => `<button class="li" data-i="${i}"><span class="nm"><span>${esc(it.name)}</span><small>${esc([it.sub, it.ref?.startsWith("r:") ? t("recipePortion", { n: fmt(it.per.kcal * it.g / 100) }) : fmt(it.per.kcal) + " kcal / 100 g",
+    it.chain && it.portions[0] ? t("chainPortion", { n: fmt(it.per.kcal * it.portions[0].g / 100), l: it.portions[0].label }) : ""].filter(Boolean).join(" · "))}</small></span><span class="plus">+</span></button>`;
   let items = [];
   // Products from shops come from Open Food Facts while you type (3+ letters, after a short pause).
   // Foods other Sousto users saved come from Sousto's server at the same time.
   const shops = { key: "", list: [], state: "", comm: [] };
   loadPack().then(() => { if (sheetEl && q.value.trim().length >= 3) draw(); });
+  loadChains().then(() => { if (sheetEl && q.value.trim().length >= 2) draw(); });
   let shopT = 0, shopAbort = null;
   const askShops = s => {
     if (s.length >= 3 && shops.key === s) return;
@@ -712,6 +716,9 @@ function openSearch(opts = {}) {
         .sort((a, b) => ((a.grp === "otherDiet") - (b.grp === "otherDiet")) || (norm(b.name).startsWith(s) - norm(a.name).startsWith(s)));
     }
     all = all.slice(0, 80);
+    // Restaurant chains, from their own tables: in the app, so found right away and offline too.
+    const chs = s.length >= 2 ? searchChains(words, norm).map(r => ({ ...chainItem(r, getLang(), t("portionWord")), grp: "chains" })).filter(it => !isFav(it.ref)) : [];
+    all = [...all, ...chs];
     askShops(s);
     const cm = shops.key === s ? shops.comm.filter(p => !mine[p.code]).map(p => ({ ...prodItem(p), grp: "community", off: p })) : [];
     // Shop products in the app come first and right away; what Open Food Facts finds online is added after.
@@ -720,13 +727,14 @@ function openSearch(opts = {}) {
     const online = shops.key === s ? [...packed, ...shops.list].filter(p => !mine[p.code] && !cm.some(c => c.off.code === p.code) && !seen.has(p.code) && seen.add(p.code)).slice(0, 40).map(p => ({ ...prodItem(p), grp: "shops", off: p })) : [];
     items = [...all, ...cm, ...online];
     let html = "", last = "";
-    all.forEach((it, i) => { if ((!s || it.grp === "otherDiet") && it.grp !== last) { html += `<div class="grp">${t(it.grp)}</div>`; last = it.grp; } html += row(it, i); });
+    all.forEach((it, i) => { if ((!s || it.grp === "otherDiet" || it.grp === "chains") && it.grp !== last) { html += `<div class="grp">${t(it.grp)}</div>`; last = it.grp; } html += row(it, i); });
     if (shops.key && shops.key === s) {
       if (cm.length) { html += `<div class="grp">${t("community")}</div>`; cm.forEach((it, j) => html += row(it, all.length + j)); }
       html += `<div class="grp">${t("shops")}</div>`;
       if (online.length) online.forEach((it, j) => html += row(it, all.length + cm.length + j));
       else html += `<p class="small">${t(shops.state === "wait" ? "shopsWait" : shops.state === "err" ? "shopsErr" : "shopsNone")}</p>`;
       html += `<p class="small">${t("shopsNote")}</p>`;
+      if (chs.length) html += `<p class="small">${t("chainsNote")}</p>`;
     } else if (!all.length) html = `<p class="sub">${t("noResults")}</p><p class="small"><a href="./kalorie/" target="_blank" rel="noopener">${t("calPages")}</a></p>`;
     res.innerHTML = html;
     res.querySelectorAll("[data-i]").forEach(b => b.onclick = () => {
@@ -1600,6 +1608,13 @@ function goFromHash() {
     history.replaceState(null, "", location.pathname + location.search);
     const f = FOODS.find(x => x.id === decodeURIComponent(fd[1]));
     if (f && ST.onboarded) { closeSheet(true); cur = S.dayKey(new Date()); renderMain(); setTimeout(() => openAmount(foodItem(f)), 400); }
+    return;
+  }
+  // From a restaurant page (kalorie/): #food=c:mc-big-mac opens that item, once the chains' file is loaded.
+  const cf = location.hash.match(/^#food=c(?::|%3A)([a-z0-9-]+)$/i);
+  if (cf) {
+    history.replaceState(null, "", location.pathname + location.search);
+    if (ST.onboarded) loadChains().then(() => { const r = chainRow(cf[1]); if (r) { closeSheet(true); cur = S.dayKey(new Date()); renderMain(); setTimeout(() => openAmount(chainItem(r, getLang(), t("portionWord"))), 400); } });
     return;
   }
   // From a product page (kalorie/): #code=5449000000996 opens that product, from the app's own list or Open Food Facts.

@@ -205,7 +205,6 @@ const JS = `(() => {
 const APP = `<aside class="app"><h2>Počítej kalorie bez stresu</h2><p>Sousto ti spočítá kalorie, bílkoviny i pití. Naskenuješ čárový kód, vyfotíš etiketu nebo vybereš z ${foods.length} potravin a jídel z jídelny. Zdarma, bez účtu, data zůstávají v telefonu.</p><a class="cta" href="/">Otevřít Sousto</a></aside>`;
 
 /* ---------- products from Czech shops (data/products-cz.json, Open Food Facts) ---------- */
-const chains = [], chainItems = [];
 const PK = JSON.parse(readFileSync(join(ROOT, "data/products-cz.json"), "utf8"));
 const title1 = s => s && s === s.toLowerCase() ? s.replace(/(^|[\s-])\p{Ll}/gu, c => c.toUpperCase()) : s;
 // "COCA-COLA SERVICES SA/NV" -> "Coca-Cola": no company forms, and shouting brands said normally.
@@ -226,6 +225,75 @@ const prods = PK.rows.filter(r => /[a-zà-ž]{3}/i.test(r[1] || "") && !/[\u0400
     usedP.add(slug);
     return { code, name, en, brand, full: withB, slug, per: { kcal, p, c, f, fib, sug, salt }, serving: +serving || 0, ml: DRINK.test(name + " " + en), more: more || [] };
   }).filter(Boolean);
+
+/* ---------- restaurant chains (data/chains.json, from the chains' own tables) ---------- */
+const CJ = JSON.parse(readFileSync(join(ROOT, "data/chains.json"), "utf8"));
+const chains = CJ.chains.map(c => ({ ...c, slug: slugOf(c.name.replace(/'/g, "")) }));
+const chainItems = CJ.rows.map(([id, ci, name, alt, kcal, p, c, f, fib, sug, salt, portions]) => {
+  const ch = chains[ci];
+  let slug = fold(name).includes(fold(ch.name)) ? slugOf(name.replace(/'/g, "")) : ch.slug + "-" + slugOf(name.replace(/'/g, ""));
+  if (usedP.has(slug)) slug += "-" + ci;
+  if (usedP.has(slug)) return null;
+  usedP.add(slug);
+  const cup = ch.id === "sb" && portions.some(q => /^(Short|Tall|Grande|Venti|Trenta|Solo|Doppio)$/.test(q[1]));
+  return { id, ch, name, alt, slug, cup, per: { kcal, p, c, f, fib, sug, salt }, portions, ml: cup || portions.some(q => /\d\s?(ml|l)$/.test(q[1])) };
+}).filter(Boolean);
+const CHNOTE = c => `Hodnoty jsou z oficiální tabulky výživových hodnot ${esc(c.name)} (<a href="${esc(c.url)}">zdroj</a>, ${esc(c.date)}), opsané beze změn. Sousto každý řádek kontroluje (energie musí sedět s bílkovinami, sacharidy a tuky; porce s hodnotami na 100 g) a položky s chybou v tabulce vynechává. Skutečná porce v restauraci se může trochu lišit.`;
+
+const zOf = n => (/^[sszšžSZŠŽ]/.test(n) ? "ze " : "z ") + n;
+function chainPage(x) {
+  const P = x.per, u = x.ml ? "ml" : "g", c = x.ch, pts = x.portions.filter(q => q[0] > 0), p0 = pts[0];
+  const plab = q => q[1] ? `${esc(q[1])} (${k0(q[0])}\u00a0${u})` : `Porce ${k0(q[0])}\u00a0${u}`;
+  const pk = q => P.kcal * q[0] / 100;
+  const full = `${x.name} (${c.name})`;
+  const desc = `${x.name} ${zOf(c.name)} má ${p0 ? `${k0(pk(p0))} kcal (${p0[1] ? p0[1] + ", " : ""}${k0(p0[0])} ${u})` : `${k0(P.kcal)} kcal na 100 ${u}`}${pts.length > 1 ? `, ${pts.slice(1).map(q => `${q[1] || k0(q[0]) + " " + u} ${k0(pk(q))} kcal`).join(", ")}` : ""}. Na 100 ${u}: ${k0(P.kcal)} kcal, bílkoviny ${g1(P.p)} g, sacharidy ${g1(P.c)} g, tuky ${g1(P.f)} g. Podle oficiální tabulky ${c.name}.`;
+  const same = chainItems.filter(o => o !== x && o.ch === c).sort((a, b) => Math.abs(a.per.kcal - P.kcal) - Math.abs(b.per.kcal - P.kcal)).slice(0, 8);
+  const row = (l, v, unit = "g", sub) => `<tr${sub ? ' class="sub"' : ""}><th scope="row">${l}</th><td>${v == null ? "–" : g1(v) + "\u00a0" + unit}</td>${p0 ? `<td>${v == null ? "–" : g1(v * p0[0] / 100) + "\u00a0" + unit}</td>` : ""}</tr>`;
+  const ld = [
+    { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: [{ "@type": "Question", name: `Kolik kalorií má ${full}?`, acceptedAnswer: { "@type": "Answer", text: desc } }] },
+    { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Kolik kalorií", item: `${SITE}/kalorie/` },
+      { "@type": "ListItem", position: 2, name: "Restaurace a kavárny", item: `${SITE}/kalorie/restaurace/` },
+      { "@type": "ListItem", position: 3, name: full, item: `${SITE}/kalorie/${x.slug}/` }] }
+  ];
+  return head({ title: `Kolik kalorií má ${full}? ${p0 ? k0(pk(p0)) + " kcal" : k0(P.kcal) + " kcal na 100 " + u} – Sousto`, desc, path: `/kalorie/${x.slug}/`, ld }) + `
+<nav class="crumbs" aria-label="Drobečková navigace"><a href="/kalorie/">Kolik kalorií</a> › <a href="/kalorie/restaurace/">Restaurace a kavárny</a> › <a href="/kalorie/restaurace/#${c.slug}">${esc(c.name)}</a></nav>
+<h1>Kolik kalorií má ${esc(x.name)} ${esc(zOf(c.name))}</h1>
+<div class="big"><b>${k0(p0 ? pk(p0) : P.kcal)}</b><span>kcal<br>${p0 ? (p0[1] ? esc(p0[1]) : "porce") : "na 100 " + u}</span></div>
+${pts.length > 1 ? `<table class="nut"><thead><tr><th scope="col">Velikost</th><th scope="col">Energie</th></tr></thead><tbody>${pts.map(q => `<tr><th scope="row">${plab(q)}</th><td>${k0(pk(q))}\u00a0kcal</td></tr>`).join("")}</tbody></table>` : `<p class="lead">${p0 ? `${plab(p0)} má <strong>${k0(pk(p0))}\u00a0kcal</strong>, ${g1(P.p * p0[0] / 100)}\u00a0g bílkovin, ${g1(P.c * p0[0] / 100)}\u00a0g sacharidů a ${g1(P.f * p0[0] / 100)}\u00a0g tuků.` : `100\u00a0${u} má <strong>${k0(P.kcal)}\u00a0kcal</strong>.`}</p>`}
+<a class="cta" href="/#food=c:${x.id}">Zapsat v Soustu</a>
+<h2>Výživové hodnoty</h2>
+<table class="nut"><thead><tr><th scope="col">Živina</th><th scope="col">100\u00a0${u}</th>${p0 ? `<th scope="col">${plab(p0)}</th>` : ""}</tr></thead><tbody>
+${row("Energie", P.kcal, "kcal")}
+${row("Bílkoviny", P.p)}
+${row("Sacharidy", P.c)}
+${row("z toho cukry", P.sug, "g", true)}
+${row("Tuky", P.f)}
+${row("Vláknina", P.fib)}
+${row("Sůl", P.salt)}
+</tbody></table>
+${x.cup ? `<p class="small">Starbucks uvádí nápoje jen na velikost kelímku; 100 ml je přepočteno z velikosti kelímku (Short 236 ml, Tall 354, Grande 473, Venti 591, studená Venti 709). Kalorie každé velikosti sedí přesně s tabulkou.</p>` : ""}
+<h2>Kolik to spálí</h2>
+<p>${p0 ? `${p0[1] ? esc(p0[1]) : "Porce"} (${k0(pk(p0))} kcal)` : `100 ${u} (${k0(P.kcal)} kcal)`} spálí člověk se 70 kg zhruba za <strong>${walkMin(p0 ? pk(p0) : P.kcal)} minut chůze</strong> nebo <strong>${runMin(p0 ? pk(p0) : P.kcal)} minut běhu</strong>.</p>
+${same.length ? `<h2>Další ${esc(zOf(c.name))}</h2><ul class="sim">${same.map(o => `<li><a href="/kalorie/${o.slug}/"><span>${esc(o.name)}</span><small>${k0(o.per.kcal)} kcal / 100 ${o.ml ? "ml" : "g"}</small></a></li>`).join("")}</ul>` : ""}
+${APP}
+` + foot(CHNOTE(c));
+}
+
+function chainIndex() {
+  const desc = `Kalorie a výživové hodnoty ${chainItems.length} jídel a nápojů z ${chains.map(c => c.name).join(", ")}. Na porci i na 100 g, podle oficiálních tabulek řetězců.`;
+  return head({ title: "Kalorie jídel z restaurací a kaváren – Sousto", desc, path: "/kalorie/restaurace/" }) + `
+<nav class="crumbs" aria-label="Drobečková navigace"><a href="/kalorie/">Kolik kalorií</a></nav>
+<h1>Kalorie z restaurací a kaváren</h1>
+<p class="lead">${chainItems.length} jídel a nápojů z řetězců v Česku, jen z jejich vlastních tabulek výživových hodnot. U každého porce, kterou dostaneš, i hodnoty na 100 g.</p>
+<label class="find"><span>Hledat</span><input id="q" type="search" placeholder="třeba big mac, zinger, latte…" autocomplete="off"></label>
+<p id="none" class="none" hidden>Nic takového tu není. Zkus jiné slovo.</p>
+${chains.map(c => { const l = chainItems.filter(x => x.ch === c).sort((a, b) => a.name.localeCompare(b.name, "cs")); return l.length ? `<section class="grp" id="${c.slug}"><h2>${esc(c.name)}</h2><p class="small">Zdroj: <a href="${esc(c.url)}">oficiální tabulka ${esc(c.name)}</a>, ${esc(c.date)}.</p><ul class="all">
+${l.map(x => { const q = x.portions[0]; return `<li data-s="${esc(fold(x.name + " " + x.alt + " " + c.name))}"><a href="/kalorie/${x.slug}/"><span>${esc(x.name)}</span><small>${q ? k0(x.per.kcal * q[0] / 100) + " kcal" : k0(x.per.kcal) + " kcal / 100 " + (x.ml ? "ml" : "g")}</small></a></li>`; }).join("\n")}
+</ul></section>` : ""; }).join("\n")}
+<script src="/kalorie/k.js"></script>
+` + foot("Hodnoty jsou z oficiálních tabulek výživových hodnot řetězců (odkazy u každého řetězce), opsané beze změn. Položky, u kterých tabulka obsahuje zjevnou chybu, Sousto vynechává. Skutečná porce v restauraci se může trochu lišit.");
+}
 
 function prodPage(x) {
   const P = x.per, u = x.ml ? "ml" : "g", sv = x.serving, sk = sv ? P.kcal * sv / 100 : P.kcal;
@@ -250,7 +318,7 @@ function prodPage(x) {
 <p class="lead">${sv ? `Jedna porce (${k0(sv)}\u00a0${u}) má <strong>${k0(sk)}\u00a0kcal</strong>, ${g1(P.p * sv / 100)}\u00a0g bílkovin, ${g1(P.c * sv / 100)}\u00a0g sacharidů a ${g1(P.f * sv / 100)}\u00a0g tuků.` : `100\u00a0${u} má <strong>${k0(P.kcal)}\u00a0kcal</strong>, ${g1(P.p)}\u00a0g bílkovin, ${g1(P.c)}\u00a0g sacharidů a ${g1(P.f)}\u00a0g tuků.`}</p>
 <a class="cta" href="/#code=${x.code}">Zapsat v Soustu</a>
 <h2>Výživové hodnoty</h2>
-<table class="nut"><thead><tr><th scope="col"></th><th scope="col">100\u00a0${u}</th>${sv ? `<th scope="col">Porce ${k0(sv)}\u00a0${u}</th>` : ""}</tr></thead><tbody>
+<table class="nut"><thead><tr><th scope="col">Živina</th><th scope="col">100\u00a0${u}</th>${sv ? `<th scope="col">Porce ${k0(sv)}\u00a0${u}</th>` : ""}</tr></thead><tbody>
 ${row("Energie", P.kcal, "kcal")}
 ${row("Bílkoviny", P.p)}
 ${row("Sacharidy", P.c)}
@@ -294,6 +362,8 @@ for (const f of foods) { mkdirSync(join(OUT, f.slug), { recursive: true }); writ
 writeFileSync(join(OUT, "index.html"), index());
 for (const x of prods) { mkdirSync(join(OUT, x.slug), { recursive: true }); writeFileSync(join(OUT, x.slug, "index.html"), prodPage(x)); }
 mkdirSync(join(OUT, "obchody"), { recursive: true }); writeFileSync(join(OUT, "obchody", "index.html"), prodIndex());
+for (const x of chainItems) { mkdirSync(join(OUT, x.slug), { recursive: true }); writeFileSync(join(OUT, x.slug, "index.html"), chainPage(x)); }
+mkdirSync(join(OUT, "restaurace"), { recursive: true }); writeFileSync(join(OUT, "restaurace", "index.html"), chainIndex());
 writeFileSync(join(OUT, "k.css"), CSS);
 writeFileSync(join(OUT, "k.js"), JS);
 writeFileSync(join(ROOT, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
@@ -301,8 +371,9 @@ writeFileSync(join(ROOT, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
 <url><loc>${SITE}/</loc><lastmod>${TODAY}</lastmod></url>
 <url><loc>${SITE}/kalorie/</loc><lastmod>${TODAY}</lastmod></url>
 <url><loc>${SITE}/kalorie/obchody/</loc><lastmod>${TODAY}</lastmod></url>
-${[...foods, ...prods].map(f => `<url><loc>${SITE}/kalorie/${f.slug}/</loc><lastmod>${TODAY}</lastmod></url>`).join("\n")}
+<url><loc>${SITE}/kalorie/restaurace/</loc><lastmod>${TODAY}</lastmod></url>
+${[...foods, ...prods, ...chainItems].map(f => `<url><loc>${SITE}/kalorie/${f.slug}/</loc><lastmod>${TODAY}</lastmod></url>`).join("\n")}
 </urlset>
 `);
 writeFileSync(join(ROOT, "robots.txt"), `User-agent: *\nAllow: /\nSitemap: ${SITE}/sitemap.xml\n`);
-console.log(`${foods.length} foods + ${prods.length} products + indexes -> kalorie/, sitemap.xml, robots.txt`);
+console.log(`${foods.length} foods + ${prods.length} products + ${chainItems.length} chain items + indexes -> kalorie/, sitemap.xml, robots.txt`);
