@@ -8,7 +8,7 @@ import { loadPack, findCode, searchPack } from "./offline.js";
 import { loadChains, chainItem, chainRow, searchChains } from "./chains.js";
 import { makeGuide } from "./guide.js";
 
-const VERSION = "1.25.0";
+const VERSION = "1.25.1";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -325,7 +325,7 @@ function renderDesk() {
       <p class="lead">${t("deskFreeS")}</p>
       <div class="feats">${[1, 2, 3, 4, 5, 6].map(i => `<div class="ft"><span>${FI[i - 1]}</span><h3>${t("f" + i + "t")}</h3><p>${t("f" + i + "d")}</p></div>`).join("")}</div>
     </section>
-    <footer class="dk-f">${creditsHTML()}<span>${verHTML()} · ${t("deskFoot")} · <a href="./kalorie/">${t("calPages")}</a></span></footer></div>`;
+    <footer class="dk-f">${creditsHTML()}<span class="f-ver">${verHTML()}</span><span class="f-x">${t("deskFoot")} · <a href="./kalorie/">${t("calPages")}</a></span></footer></div>`;
   app.querySelectorAll("[data-l]").forEach(b => b.onclick = () => { setLang(b.dataset.l); ST.lang = b.dataset.l; saveST(); render(); });
   bindSupport(app);
   $("#anyway").onclick = () => { sessionStorage.setItem("sousto-desk", "1"); document.body.classList.remove("deskmode"); render(); };
