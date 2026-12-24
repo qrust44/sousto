@@ -8,7 +8,7 @@ import { loadPack, findCode, searchPack } from "./offline.js";
 import { loadChains, chainItem, chainRow, searchChains } from "./chains.js";
 import { makeGuide } from "./guide.js";
 
-const VERSION = "1.23.4";
+const VERSION = "1.24.0";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -26,6 +26,7 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = 
 
 const P = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const IC = {
+  bell: P('<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>'),
   scan: P('<path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3M7 8v8M10 8v8M13 8v8M16 8v8"/>'),
   search: P('<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3"/>'),
   quick: P('<path d="M4 20h4L19 9l-4-4L4 16z"/>'),
@@ -474,7 +475,7 @@ function renderMain() {
     return `<div class="meal"><h3>${t("meal_" + m)}<span>${fmt(tot)} kcal</span><button class="icon sm" data-mm="${m}" aria-label="${t("mealMenu")}: ${t("meal_" + m)}">${IC.dotsH}</button></h3>${it.map(e => `<button class="ent" data-ent="${e.id}"><span class="nm"><span>${esc(e.name)}</span><small>${esc([e.g ? fmt(e.g) + " g" : "", e.sub].filter(Boolean).join(" · "))}</small></span><b>${fmt(e.n.kcal || 0)} kcal</b></button>`).join("")}</div>`;
   }).join("");
   app.innerHTML = `
-  <div class="brandbar"><div class="brand" role="heading" aria-level="1">${WORD()}</div><div class="bbr"><button class="icon" id="prog" aria-label="${t("progress")}">${IC.bars}${tuneNow() ? '<i class="badge"></i>' : ""}</button><button class="icon" id="set" aria-label="${t("settings")}">${IC.gear}</button></div></div>
+  <div class="brandbar"><div class="brand" role="heading" aria-level="1">${WORD()}</div><div class="bbr"><button class="icon" id="ntf" aria-label="${t(badgeLit() ? "notifTLit" : "notifT")}">${IC.bell}${badgeLit() ? '<i class="badge"></i>' : ""}</button><button class="icon" id="prog" aria-label="${t("progress")}">${IC.bars}${tuneNow() ? '<i class="badge"></i>' : ""}</button><button class="icon" id="set" aria-label="${t("settings")}">${IC.gear}</button></div></div>
   <div class="top"><button class="icon" data-day="-1" aria-label="−1">${IC.left}</button><button class="day" data-day="0">${esc(dayLabel(cur))}</button><button class="icon" data-day="1" aria-label="+1" ${isToday ? 'style="visibility:hidden"' : ""}>${IC.right}</button></div>
   <div class="modebar"><button class="chip ${modeOf(cur) === "train" ? "tr" : ""}" id="mode">${t(modeOf(cur))} · ${fmt(goal)} kcal</button></div>
   <div class="ringw"><svg viewBox="0 0 200 200" role="img" aria-label="${fmt(Math.abs(left))} ${over ? t("over") : t("left")}">
@@ -504,6 +505,7 @@ function renderMain() {
   });
   $("#mode").onclick = () => { const dd = day(cur); dd.mode = modeOf(cur) === "train" ? "rest" : "train"; saveDay(cur, dd); renderMain(); };
   $("#set").onclick = openSettings;
+  $("#ntf").onclick = openNotif;
   $("#prog").onclick = openProgress;
   try { pushSummary(); } catch (_) {}
   const wo = $("#wopen"); if (wo) { wo.onclick = () => openDrinks(); $("#wplus").onclick = () => addDrink("water", imp() ? defMl("water") : GLASS); }
@@ -1660,10 +1662,26 @@ async function fromShare(text) {
   openSearch({ q });
 }
 // A small mark on the app icon while nothing is logged today (Badging API; on iPhone it needs notifications allowed).
+const badgeLit = () => "setAppBadge" in navigator && ST.onboarded && ST.badge && (d => !d.items.length && !(d.drinks || []).length)(day(S.dayKey(new Date())));
 function updBadge() {
   if (!("setAppBadge" in navigator)) return;
-  const empty = ST.onboarded && ST.badge && !day(S.dayKey(new Date())).items.length;
-  (empty ? navigator.setAppBadge(1) : navigator.clearAppBadge()).catch(() => {});
+  (badgeLit() ? navigator.setAppBadge(1) : navigator.clearAppBadge()).catch(() => {});
+}
+// The bell: what the mark on the icon means and how to switch it off, and the reminders, in one place.
+function openNotif() {
+  const has = "setAppBadge" in navigator;
+  const badgeBox = () => `<div class="msg">${t(badgeLit() ? "notifLit" : ST.badge ? "notifClear" : "notifOff")}</div>
+      <div class="offrow"><button class="tgl" id="nt-badge" role="switch" aria-checked="${ST.badge}" aria-labelledby="nt-bl"><i></i></button><span><b id="nt-bl">${t("badgeOn")}</b></span></div>
+      ${badgeLit() ? `<button class="btn small" id="nt-log" style="justify-self:start">${t("notifLog")}</button>` : ""}`;
+  const sh = openSheet(t("notifT"), `
+    ${has ? `<div class="setgrp" id="ntb"><h3>${t("badgeT")}</h3><div class="ntbb" style="display:grid;gap:10px">${badgeBox()}</div></div>` : ""}
+    <div class="setgrp" id="remg"><h3>${t("remT")}</h3><div class="remb" style="display:grid;gap:10px">${remHTML()}</div></div>`);
+  const bindB = () => {
+    const tg = sh.querySelector("#nt-badge"); if (!tg) return;
+    tg.onclick = () => { ST.badge = !ST.badge; saveST(); updBadge(); sh.querySelector(".ntbb").innerHTML = badgeBox(); bindB(); renderMain(); };
+    const lg = sh.querySelector("#nt-log"); if (lg) lg.onclick = () => { closeSheet(true); openSearch(); };
+  };
+  bindB(); bindRem(sh);
 }
 
 /* settings */
