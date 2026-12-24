@@ -343,7 +343,7 @@ export const STR = {
     supIntro: "Sousto je zdarma, bez reklam a předplatného, a tak to i zůstane. Jestli ti pomáhá, můžeš přispět. Díky!",
     supBmc: "Kup mi kafe", supLp: "Přispět", copy: "Kopírovat", copied: "Zkopírováno",
     sup_bmc: "Jednorázové spropitné kartou, na pár kliknutí.", sup_liberapay: "Platba kartou. Liberapay je open source a nebere si vlastní provizi.",
-    sup_btc: "Na řetězci, nativní SegWit adresa.", sup_ln: "Opakovaně použitelná Lightning nabídka. Rychlé a levné.", sup_xmr: "Soukromé už ze základu: částky i adresy zůstanou skryté.",
+    sup_btc: "Přímo na blockchainu (on-chain), nativní SegWit adresa.", sup_ln: "Opakovaně použitelná platební nabídka (offer) přes Lightning. Rychlé a levné.", sup_xmr: "Soukromé už z principu: částky i adresy zůstanou skryté.",
     deskH: "Kalorie v klidu. Navždy zdarma.",
     deskLead: "Sousto je počítadlo kalorií do mobilu s čistým, klidným designem. Nastavíš ho za minutu a hned zapisuješ. Žádná registrace, reklamy ani předplatné.",
     deskFreeT: "Navždy zdarma, i to navíc",
