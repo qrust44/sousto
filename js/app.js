@@ -8,7 +8,7 @@ import { loadPack, findCode, searchPack } from "./offline.js";
 import { loadChains, chainItem, chainRow, searchChains } from "./chains.js";
 import { makeGuide } from "./guide.js";
 
-const VERSION = "1.24.0";
+const VERSION = "1.25.0";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1850,15 +1850,14 @@ addEventListener("hashchange", recipeFromHash);
   render();
   setTimeout(shareWaiting, 5000);
   setTimeout(() => cloudSync(), 4000); setInterval(() => { if (document.visibilityState === "visible") cloudSync(); }, 36e5);
-  // Intro: "sous t" rises, the last o is drawn as the ring and bitten, then the app shows.
+  // Intro: the bitten o drops in, rolls to its place and the letters pop up behind it (the script in index.html).
   const sp = document.getElementById("splash");
   if (sp) {
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (calm) sp.querySelectorAll("animate").forEach(a => { const c = a.parentElement; c.setAttribute(a.getAttribute("attributeName"), a.getAttribute("to")); a.remove(); });
-    // The last bite lands at 1.43 s after the intro really started; the bitten logo then stays a moment.
+    // The o settles at 1.8 s after the intro really started, the line under it at 2.35 s; then it stays a moment.
     const end = () => { sp.classList.add("out"); setTimeout(() => sp.remove(), 320); };
-    if (calm) setTimeout(end, Math.max(0, 500 - performance.now()));
-    else { const wait = () => window.__spT0 == null ? setTimeout(wait, 50) : setTimeout(end, Math.max(0, window.__spT0 + 2350 - performance.now())); wait(); }
+    if (calm) setTimeout(end, Math.max(0, 700 - performance.now()));
+    else { const wait = () => window.__spT0 == null ? setTimeout(wait, 50) : setTimeout(end, Math.max(0, window.__spT0 + 2750 - performance.now())); wait(); }
   }
   // A new day starts at midnight even if the app stays open.
   let lastToday = S.dayKey(new Date());
