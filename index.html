@@ -5,7 +5,7 @@
 <title>Sousto – calorie tracker</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Sousto is a free, private calorie and protein tracker for your phone. Scan barcodes, log food in seconds and get meal ideas that fit how you eat. No account, works offline.">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#0d0e0c">
 <script>
 /* Light or dark before the first paint, so the app never flashes the wrong colours.
    The choice lives in Settings (stored with the rest); a copy is kept here so it's known right away. */
@@ -13,12 +13,12 @@
   let m = "auto"; try { m = localStorage.getItem("sousto-theme") || "auto"; } catch (_) {}
   const dark = m === "dark" || (m !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.classList.toggle("dark", dark);
-  document.querySelector('meta[name="theme-color"]').content = dark ? "#22351c" : "#ffffff";
+  document.querySelector('meta[name="theme-color"]').content = "#0d0e0c";
 })();
 </script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Sousto">
 <meta property="og:title" content="Sousto – calorie tracker">
 <meta property="og:description" content="Every bite counts. No stress. A free, private calorie tracker that lives on your phone.">
@@ -33,18 +33,18 @@
   if (l ? l === "cs" : (navigator.languages || [navigator.language || ""]).some(x => /^(cs|sk)\b/i.test(x))) document.querySelector('link[rel="manifest"]').href = "manifest.cs.webmanifest"; })();
 </script>
 <!-- Icons carry a version in the address, so browsers that kept an older tab icon pick up the new one -->
-<link rel="icon" href="icons/favicon-32.png?v=3" sizes="32x32" type="image/png">
-<link rel="icon" href="icons/favicon-180.png?v=3" sizes="180x180" type="image/png">
-<link rel="icon" href="icons/icon-192.png?v=3" sizes="192x192" type="image/png">
-<link rel="icon" href="icons/favicon.svg?v=3" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=3">
-<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=3">
-<link rel="shortcut icon" href="icons/favicon-32.png?v=3">
+<link rel="icon" href="icons/favicon-32.png?v=4" sizes="32x32" type="image/png">
+<link rel="icon" href="icons/favicon-180.png?v=4" sizes="180x180" type="image/png">
+<link rel="icon" href="icons/icon-192.png?v=4" sizes="192x192" type="image/png">
+<link rel="icon" href="icons/favicon.svg?v=4" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=4">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=4">
+<link rel="shortcut icon" href="icons/favicon-32.png?v=4">
 <link rel="preload" href="fonts/unbounded-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<div id="splash" class="pre" aria-hidden="true"><div class="sw"><span class="lt">s</span><span class="lt">o</span><span class="lt">u</span><span class="lt">s</span><span class="lt">t</span><span class="ow"><svg class="so" viewBox="0 0 100 100"><mask id="sb" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><rect x="-10" y="-10" width="120" height="120" fill="#fff"/><circle cx="67.1" cy="11.6" r="13.5"/><circle cx="79.7" cy="20.3" r="13.5"/><circle cx="88.4" cy="32.9" r="13.5"/></mask><g mask="url(#sb)"><circle cx="50" cy="50" r="31.62" fill="none" stroke="currentColor" stroke-width="20.75"/></g></svg></span><div class="sp-t" id="sp-t">Every bite counts. No stress.</div></div></div>
+<div id="splash" class="pre noir" aria-hidden="true"><div class="sw"><span class="lt">s</span><span class="lt">o</span><span class="lt">u</span><span class="lt">s</span><span class="lt">t</span><span class="ow"><svg class="so" viewBox="0 0 100 100"><mask id="sb" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><rect x="-10" y="-10" width="120" height="120" fill="#fff"/><circle cx="67.1" cy="11.6" r="13.5"/><circle cx="79.7" cy="20.3" r="13.5"/><circle cx="88.4" cy="32.9" r="13.5"/></mask><g mask="url(#sb)"><circle cx="50" cy="50" r="31.62" fill="none" stroke="currentColor" stroke-width="20.75"/></g></svg></span><div class="sp-t" id="sp-t">Every bite counts. No stress.</div></div></div>
 <script>
 /* The intro: the bitten o drops out of the screen onto the first letter, rolls to its place at the end of the word,
    and the letters pop up behind it as it passes. It starts when it's really on screen (fonts ready, first frame),

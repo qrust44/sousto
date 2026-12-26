@@ -1,6 +1,8 @@
 // All texts. English is the default, Czech is a full translation, not an afterthought.
 export const STR = {
   en: {
+    tabs: "Main menu", tab_today: "Today", tab_ideas: "Ideas", tab_prog: "Overview", tab_set: "Settings", addFood: "Add food", slotAbout: "about {n} kcal",
+    onW: "On", offW: "Off", setYou: "You and your targets", setApp: "The app", dataT: "Backup file and deleting", dataS: "Download, restore, move, delete", instS: "Open it like an app",
     tagline: "Every bite counts. No stress.",
     start: "Let’s start", next: "Next", back: "Back", skip: "Skip", done: "Done", save: "Save", cancel: "Cancel", add: "Add", del: "Delete", close: "Close", later: "Later",
     noAccount: "No account needed. Everything stays on this phone.",
@@ -212,6 +214,8 @@ export const STR = {
     csv: "Download as a spreadsheet (CSV)",
   },
   cs: {
+    tabs: "Hlavní nabídka", tab_today: "Dnes", tab_ideas: "Nápady", tab_prog: "Přehled", tab_set: "Nastavení", addFood: "Přidat jídlo", slotAbout: "asi {n} kcal",
+    onW: "Zapnuto", offW: "Vypnuto", setYou: "Ty a tvoje cíle", setApp: "Aplikace", dataT: "Soubor se zálohou a mazání", dataS: "Stáhnout, obnovit, přenést, smazat", instS: "Otevírá se pak jako aplikace",
     tagline: "Každé sousto se počítá. Bez stresu.",
     start: "Jdeme na to", next: "Dál", back: "Zpět", skip: "Přeskočit", done: "Hotovo", save: "Uložit", cancel: "Zrušit", add: "Přidat", del: "Smazat", close: "Zavřít", later: "Později",
     noAccount: "Bez účtu. Všechno zůstává v tomhle telefonu.",

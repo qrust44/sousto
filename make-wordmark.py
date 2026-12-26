@@ -42,5 +42,5 @@ def word(ink, ring, name):
 '''
     open(f"icons/{name}", "w").write(svg)
 
-word("#1f3119", "#8fae3f", "wordmark.svg")        # on light backgrounds
-word("#eef3e2", "#9cbd52", "wordmark-light.svg")  # on dark backgrounds
+word("#12130f", "#8db52f", "wordmark.svg")        # on light backgrounds
+word("#f6f7f2", "#c1e266", "wordmark-light.svg")  # on dark backgrounds

@@ -2,8 +2,8 @@
 import math
 from PIL import Image, ImageDraw
 
-PICK = (34, 53, 28, 255)
-PIS = (181, 208, 106, 255)
+PICK = (13, 14, 12, 255)
+PIS = (193, 226, 102, 255)
 
 def ring(size, scale, bg, fg):
     S = size * 4  # kreslí se 4x větší a pak se zmenší kvůli hladkým hranám

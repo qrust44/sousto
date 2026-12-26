@@ -7,8 +7,10 @@ import * as C from "./cloud.js";
 import { loadPack, findCode, searchPack } from "./offline.js";
 import { loadChains, chainItem, chainRow, searchChains } from "./chains.js";
 import { makeGuide } from "./guide.js";
+import { G, tile, bigRing } from "./art.js";
+import { initFeel, crumbs } from "./feel.js";
 
-const VERSION = "1.25.4";
+const VERSION = "2.0.0";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -64,7 +66,7 @@ function ringO(D = RING.D, S = RING.S) {
   return `<svg class="wo" viewBox="0 0 100 100" aria-hidden="true" style="width:${H.toFixed(3)}em;height:${H.toFixed(3)}em;vertical-align:${(.2875 - H / 2).toFixed(3)}em"><mask id="${id}" maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120"><rect x="-10" y="-10" width="120" height="120" fill="#fff"/><circle cx="67.1" cy="11.6" r="13.5"/><circle cx="79.7" cy="20.3" r="13.5"/><circle cx="88.4" cy="32.9" r="13.5"/></mask><circle cx="50" cy="50" r="${r.toFixed(2)}" fill="none" stroke="currentColor" stroke-width="${sw.toFixed(2)}" mask="url(#${id})"/></svg>`;
 }
 const WORD = (cls = "") => `<span class="wm ${cls}" role="img" aria-label="sousto">soust${ringO()}</span>`;
-const bites = (deg, R = 96, r = 13) => [-13, 0, 13].map(o => { const a = (deg + o) * Math.PI / 180; return `<circle cx="${(100 + R * Math.cos(a)).toFixed(1)}" cy="${(100 + R * Math.sin(a)).toFixed(1)}" r="${r}" fill="#000"/>`; }).join("");
+const bites = (deg, R = 98, r = 15) => [-15, 0, 15].map(o => { const a = (deg + o) * Math.PI / 180; return `<circle cx="${(100 + R * Math.cos(a)).toFixed(1)}" cy="${(100 + R * Math.sin(a)).toFixed(1)}" r="${r}" fill="#000"/>`; }).join("");
 
 /* ---------- settings and targets ---------- */
 const NUTS = [["p", "protein"], ["c", "carbs"], ["f", "fat"], ["fib", "fiber"], ["sug", "sugar"], ["salt", "salt"]];
@@ -145,7 +147,7 @@ function resultHTML(e, track, body, goal, diet = "omni", emph = []) {
   if (emph.includes("fib") && shows("fib")) why.push(t("ex_fib", { n: fmt(e.tg.fib) }));
   if (emph.includes("salt") && shows("salt")) why.push(t("ex_salt", { n: fmt1(e.tg.salt) }));
   return `<div class="res"><div class="rc"><span>${t("kcalRest")}</span><b>${fmt(e.kcal.rest)}</b><em>kcal</em></div><div class="rc tr"><span>${t("kcalTrain")}</span><b>${fmt(e.kcal.train)}</b><em>kcal</em></div></div>
-    ${n.length ? `<div class="mini">${n.map(k => `<div><b>${k === "salt" ? fmt1(e.tg[k]) : fmt(e.tg[k])} g</b>${t(NUTS.find(x => x[0] === k)[1])}</div>`).join("")}</div>` : ""}
+    ${n.length ? `<div class="mini">${n.map(k => `<div class="${k}"><b>${k === "salt" ? fmt1(e.tg[k]) : fmt(e.tg[k])} g</b>${t(NUTS.find(x => x[0] === k)[1])}</div>`).join("")}</div>` : ""}
     <ul class="why">${why.map(w => `<li>${esc(w)}</li>`).join("")}</ul><p class="small">${t("ex_note")}</p>`;
 }
 const saveST = () => S.set("settings", ST);
@@ -168,7 +170,10 @@ const goalOf = (k, n) => n === "c" && modeOf(k) === "train" ? ST.tg.c + Math.rou
 const FOOD = Object.fromEntries(FOODS.map(f => [f.id, f]));
 // Totals for a day, plus grams of fruit and vegetables from the basics.
 const sumDay = k => day(k).items.reduce((s, e) => { for (const n of ["kcal", ...NUTS.map(x => x[0])]) s[n] += e.n[n] || 0; if (e.g && FOOD[e.ref]) { const w = fvKind(FOOD[e.ref]); if (w) { s.fv += e.g; s[w] += e.g; } } else if (e.g && e.fvp) { for (const w of ["fruit", "veg"]) { const g = e.fvp[w] * e.g / 100; s[w] += g; s.fv += g; } } return s; }, { kcal: 0, p: 0, c: 0, f: 0, fib: 0, sug: 0, salt: 0, fv: 0, fruit: 0, veg: 0 });
-const mealNow = () => { const h = new Date().getHours() + new Date().getMinutes() / 60; return h < 10.5 ? "b" : h < 14.5 ? "l" : h < 17 ? "s" : h < 21.5 ? "d" : "s"; };
+// The meal new food goes to: the one whose + was tapped, otherwise the one for this time of day.
+let slotPick = null;
+const mealNow = () => slotPick || mealByHour();
+const mealByHour = () => { const h = new Date().getHours() + new Date().getMinutes() / 60; return h < 10.5 ? "b" : h < 14.5 ? "l" : h < 17 ? "s" : h < 21.5 ? "d" : "s"; };
 const calcN = (per, g) => { const n = {}; for (const k of ["kcal", "p", "c", "f", "fib", "sug", "salt"]) n[k] = per[k] == null ? null : per[k] * g / 100; return n; };
 
 /* ---------- products and favourites ---------- */
@@ -235,18 +240,13 @@ function toast(msg, undo) {
   clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove("on"), 4000);
 }
 
-// When a window opens: a message that came with it, or one with Undo, moves above it. An older plain one goes away,
-// and a hidden one stays hidden (it used to fly across the screen with its old text).
-function toastForSheet() {
-  const el = $(".toast"); if (!el) return;
-  const fresh = performance.now() - toastAt < 100, undo = !!el.querySelector("button");
-  if (fresh || (undo && el.classList.contains("on"))) el.classList.add("up"); else { clearTimeout(toastT); el.classList.remove("on"); }
-}
-
-/* ---------- sheets ---------- */
-let sheetEl = null, scrimEl = null, sheetCleanup = null;
+/* ---------- sheets and screens ---------- */
+// A sheet slides up over what's there (adding food, one entry). A page is a whole screen under the tab bar (ideas,
+// overview, settings); a sheet can open over it and closing it leads back to the page. Each takes one step in the
+// browser's history, so the phone's back gesture closes them in order.
+let sheetEl = null, scrimEl = null, sheetCleanup = null, pageEl = null, pageTab = "", pageLeave = null;
 function openSheet(title, body, foot = "", head = "") {
-  closeSheet(true);
+  const slot = slotPick; closeSheet(true); slotPick = slot;
   scrimEl = document.createElement("div"); scrimEl.className = "scrim";
   sheetEl = document.createElement("div"); sheetEl.className = "sheet"; sheetEl.setAttribute("role", "dialog"); sheetEl.setAttribute("aria-modal", "true"); sheetEl.setAttribute("aria-label", String(title));
   sheetEl.innerHTML = `<div class="sh-h"><h2>${esc(title)}</h2>${head}<button class="icon" data-close aria-label="${t("close")}">${IC.x}</button></div><div class="sh-b">${body}</div>${foot ? `<div class="sh-f">${foot}</div>` : ""}`;
@@ -256,11 +256,13 @@ function openSheet(title, body, foot = "", head = "") {
   toastForSheet();
   scrimEl.onclick = () => closeSheet();
   sheetEl.querySelector("[data-close]").onclick = () => closeSheet();
-  requestAnimationFrame(() => { scrimEl.classList.add("on"); sheetEl.classList.add("on"); });
-  if (!history.state?.sheet) history.pushState({ sheet: 1 }, "");
+  requestAnimationFrame(() => { me.previousElementSibling?.classList.add("on"); me.classList.add("on"); });
+  const st = { sheet: 1, over: !!pageEl };
+  if (!history.state?.sheet) { if (history.state?.page && !pageEl) history.replaceState(st, ""); else history.pushState(st, ""); }
   return sheetEl;
 }
 function closeSheet(silent) {
+  slotPick = null;
   if (sheetCleanup) { sheetCleanup(); sheetCleanup = null; }
   if (!sheetEl) return;
   const s = sheetEl, c = scrimEl; sheetEl = scrimEl = null;
@@ -270,8 +272,57 @@ function closeSheet(silent) {
   setTimeout(() => { s.remove(); c.remove(); }, 300);
   if (!silent && history.state?.sheet) history.back();
 }
-addEventListener("popstate", () => { if (sheetEl) closeSheet(true); });
-
+function openPage(tab, { title, sub = "", icon, color = "pis", fill = .86, head = "" }, body) {
+  closeSheet(true);
+  const same = pageEl && pageTab === tab; dropPage();
+  pageEl = document.createElement("section"); pageTab = tab; pageEl.className = "page on" + (same ? "" : " in"); pageEl.setAttribute("aria-label", title);
+  pageEl.innerHTML = `<header class="pgh noir"><h1>${esc(title)}</h1>${sub ? `<p>${sub}</p>` : ""}${bigRing(icon, fill, color)}${head ? `<div class="hb">${head}</div>` : ""}</header><div class="pgb">${body}</div>`;
+  // Like a sheet: a page that's gone takes no more taps, so a double tap logs an idea once.
+  const me = pageEl; me.addEventListener("click", e => { if (pageEl !== me) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  document.body.append(pageEl); app.inert = true;
+  if (history.state?.sheet || history.state?.page) history.replaceState({ page: 1 }, ""); else history.pushState({ page: 1 }, "");
+  drawTabs();
+  return pageEl;
+}
+// Takes the page away; what's typed in it is saved first (pageLeave), unless the data under it was just replaced.
+function dropPage(save = true) {
+  if (!pageEl) return;
+  const p = pageEl, leave = pageLeave; pageEl = pageLeave = null; pageTab = "";
+  if (save && leave) leave(p);
+  GD.stop(); p.remove(); app.inert = false;
+}
+function closePage(silent, save = true) {
+  if (!pageEl) return;
+  dropPage(save); drawTabs(); renderMain();
+  if (!silent && history.state?.page) history.back();
+}
+// Everything closed, for when the data was replaced (a backup, deleting everything).
+function closeAll() {
+  const st = history.state, n = st?.sheet && st.over ? 2 : st?.sheet || st?.page ? 1 : 0;
+  closeSheet(true); dropPage(false);
+  if (n) history.go(-n);
+}
+addEventListener("popstate", e => {
+  const st = e.state;
+  if (sheetEl && !st?.sheet) closeSheet(true);
+  if (pageEl && !st?.sheet && !st?.page) closePage(true);
+});
+// The tab bar: today, ideas, adding food, overview, settings.
+function drawTabs() {
+  let el = $(".tabs");
+  if (!ST.onboarded || document.body.classList.contains("deskmode") || ob) { el?.remove(); return; }
+  if (!el) { el = document.createElement("nav"); el.className = "tabs noir"; document.body.append(el); }
+  el.setAttribute("aria-label", t("tabs"));
+  const tab = (id, k, icon, mark) => `<button class="tab" id="${id}" ${pageTab === k ? 'aria-current="page"' : ""}>${G(icon)}<span>${t("tab_" + (k || "today"))}</span>${mark ? '<i class="badge"></i>' : ""}</button>`;
+  el.innerHTML = tab("home", "", "today") + tab("tideas", "ideas", "idea")
+    + `<button class="fab" id="add" aria-label="${t("addFood")}"><svg class="fb" viewBox="0 0 100 100" aria-hidden="true"><mask id="fbm"><rect width="100" height="100" fill="#fff"/><circle cx="69" cy="5" r="12"/><circle cx="83" cy="15" r="12"/><circle cx="94" cy="29" r="12"/></mask><circle cx="50" cy="50" r="46" fill="currentColor" mask="url(#fbm)"/></svg><svg class="fp" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button>`
+    + tab("prog", "prog", "chart", tuneNow()) + tab("set", "set", "sliders");
+  el.querySelector("#home").onclick = () => { if (pageEl) closePage(); else { cur = todayKey(); renderMain(); scrollTo({ top: 0, behavior: "smooth" }); } };
+  el.querySelector("#tideas").onclick = () => openIdeas();
+  el.querySelector("#prog").onclick = () => openProgress();
+  el.querySelector("#set").onclick = () => openSettings();
+  el.querySelector("#add").onclick = () => { if (pageEl) closePage(true); openSearch(); };
+}
 
 /* ---------- credits and support ---------- */
 // Voluntary support, same as hrot.org/contact.html. Buy Me a Coffee always first, then Liberapay, then crypto.
@@ -303,6 +354,7 @@ const bindSupport = root => root.querySelectorAll("[data-support]").forEach(b =>
 let ob = null;
 function render() {
   GD.stop();
+  document.body.classList.remove("noir"); requestAnimationFrame(drawTabs);
   if (!isMobile && !standalone() && !sessionStorage.getItem("sousto-desk")) return renderDesk();
   if (!ST.onboarded) return renderOb();
   renderMain();
@@ -313,9 +365,9 @@ function render() {
 function renderDesk() {
   const url = location.origin + location.pathname;
   document.body.classList.add("deskmode");
-  const FI = [IC.scan, IC.target, IC.bars, IC.star, IC.phone, IC.lock];
+  const FI = [["scan", "ras"], ["target", "pis"], ["macros", "man"], ["idea", "blu"], ["phone", "wat"], ["lock", "blk"]];
   const shot = `img/app-${getLang() === "cs" ? "cs" : "en"}-${document.documentElement.classList.contains("dark") ? "dark" : "light"}.webp`;
-  app.innerHTML = `<div class="dk">
+  app.innerHTML = `<div class="dk"><div class="dk-top noir">
     <header class="dk-h"><div class="brand">${WORD()}</div>
       <div class="seg" role="group" aria-label="${t("language")}"><button data-l="en" aria-pressed="${getLang() === "en"}">EN</button><button data-l="cs" aria-pressed="${getLang() === "cs"}">CS</button></div></header>
     <section class="dk-hero">
@@ -323,18 +375,18 @@ function renderDesk() {
         <h1>${t("deskH").replace(/([.!?]) /, "$1<br>")}</h1>
         <p class="lead">${t("deskLead")}</p>
         <ul class="chips">${["chipNoAcc", "chipNoAds", "chipOffline"].map(k => `<li>${t(k)}</li>`).join("")}</ul>
-        <div class="dk-qr">
+        <div class="dk-qr bit">
           <div class="qrbox"><canvas id="qr" width="560" height="560" aria-label="QR"></canvas><div class="qrlogo">${LOGO("ql")}</div></div>
           <div><h2>${t("qrT")}</h2><p>${t("qrS")}</p><div class="url">${esc(url.replace(/^https?:\/\//, ""))}</div></div>
         </div>
         <button class="link" id="anyway">${t("desktopAnyway")} →</button>
       </div>
-      <div class="dk-ph"><div class="phone"><img src="${shot}" width="310" height="671" alt="${esc(t("deskShotAlt"))}"></div></div>
-    </section>
+      <div class="dk-ph">${bigRing("", .8)}<div class="phone"><img src="${shot}" width="310" height="671" alt="${esc(t("deskShotAlt"))}"></div></div>
+    </section></div>
     <section class="dk-more">
       <h2>${t("deskFreeT")}</h2>
       <p class="lead">${t("deskFreeS")}</p>
-      <div class="feats">${[1, 2, 3, 4, 5, 6].map(i => `<div class="ft"><span>${FI[i - 1]}</span><h3>${t("f" + i + "t")}</h3><p>${t("f" + i + "d")}</p></div>`).join("")}</div>
+      <div class="feats">${[1, 2, 3, 4, 5, 6].map(i => `<div class="ft">${tile(...FI[i - 1])}<h3>${t("f" + i + "t")}</h3><p>${t("f" + i + "d")}</p></div>`).join("")}</div>
     </section>
     <footer class="dk-f">${creditsHTML()}<span class="f-ver">${verHTML()}</span><span class="f-x">${t("deskFoot")} · <a href="./kalorie/">${t("calPages")}</a></span></footer></div>`;
   app.querySelectorAll("[data-l]").forEach(b => b.onclick = () => { setLang(b.dataset.l); ST.lang = b.dataset.l; saveST(); render(); });
@@ -345,7 +397,7 @@ function renderDesk() {
     const q = window.qrcode(0, "H"); q.addData(url); q.make();
     const cv = $("#qr"); if (!cv) return;
     const g = cv.getContext("2d"), n = q.getModuleCount(), cell = Math.floor(cv.width / n), off = Math.floor((cv.width - cell * n) / 2);
-    g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = "#22351c";
+    g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = "#0d0e0c";
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect(off + c * cell, off + r * cell, cell, cell);
   };
   if (window.qrcode) draw();
@@ -354,46 +406,58 @@ function renderDesk() {
 
 /* onboarding */
 const OB_LAST = () => standalone() ? 7 : 8;
+// The pictogram and colour of every choice, the same in the first steps and in Settings.
+const PIC = {
+  track: { kcal: ["flame", "pis"], protein: ["protein", "ras"], macros: ["macros", "man"], all: ["all", "blu"] },
+  goal: { lose: ["lose", "wat"], keep: ["keep", "pis"], gain: ["gain", "ras"] },
+  diet: { omni: ["omni", "man"], veg: ["veg", "pis"], vegan: ["vegan", "pis"], pesc: ["pesc", "wat"], lowcarb: ["lowcarb", "man"], carni: ["carni", "ras"] },
+  act: { 1: ["sit", "blu"], 2: ["shoe", "pis"], 3: ["walk", "man"], 4: ["job", "ras"] },
+  wk: { 0: ["0", "wht"], 1: ["1–2", "pis"], 2: ["3–4", "man"], 3: ["5+", "ras"] }
+};
+const MC = { b: "man", l: "pis", d: "blu", s: "ras" }, mealTile = (m, c = MC[m]) => tile("m_" + m, c);
+const mealPick = (cur, at = "data-m") => `<div class="mpick">${["b", "l", "d", "s"].map(m => `<button class="pill" ${at}="${m}" aria-pressed="${m === cur}">${mealTile(m)}${t("meal_" + m)}</button>`).join("")}</div>`;
 const STEP = { hello: 0, track: 1, goal: 2, diet: 3, body: 4, move: 5, train: 6, result: 7, install: 8 };
 function renderOb() {
   if (!ob) ob = { step: 0, track: ST.track, goal: ST.goal, diet: ST.diet, emph: [...ST.emph], body: { ...ST.body }, kcal: { ...ST.kcal }, tg: { ...ST.tg }, manual: false };
   const s = ob.step, b = ob.body;
-  const dots = `<div class="dots" aria-hidden="true">${Array.from({ length: OB_LAST() }, (_, i) => `<i class="${i === s - 1 ? "on" : ""}"></i>`).join("")}</div>`;
-  const top = s ? `<div class="obtop"><button class="icon" data-ob="back" aria-label="${t("back")}">${IC.left}</button>${dots}<span style="width:44px"></span></div>` : "";
-  const opt = (name, val, cur, title, desc) => `<button class="opt" role="radio" aria-checked="${val == cur}" data-pick="${name}" data-v="${val}"><b>${title}</b>${desc ? `<small>${desc}</small>` : ""}<i class="tick"></i></button>`;
+  // The head of a step: the question and a ring that is eaten a little further with every answer.
+  const OBI = [["", ""], ["all", "pis"], ["target", "ras"], ["omni", "man"], ["person", "blu"], ["shoe", "wat"], ["protein", "ras"], ["bolt", "pis"], ["phone", "blu"]][s];
+  const head = (title, sub) => `<div class="obh"><div><button class="icon" data-ob="back" aria-label="${t("back")}">${IC.left}</button><h1>${title}</h1></div>${bigRing(OBI[0], s / OB_LAST() * .97, OBI[1])}</div>${sub ? `<p class="sub">${sub}</p>` : ""}`;
+  const opt = (name, val, cur, title, desc) => { const [k, c] = PIC[name][val]; return `<button class="opt bit" role="radio" aria-checked="${val == cur}" data-pick="${name}" data-v="${val}">${tile(k, c)}<b>${title}</b>${desc ? `<small>${desc}</small>` : ""}</button>`; };
   let body = "", foot = `<button class="btn" data-ob="next">${t("next")}</button>`;
   if (s === 0) {
-    body = `<div class="hello"><div class="word" role="heading" aria-level="1">${WORD()}</div><div class="tag">${t("tagline")}</div>
+    body = `<div class="hello">${bigRing("", .8)}<div class="word" role="heading" aria-level="1">${WORD()}</div><div class="tag">${t("tagline")}</div>
       <div class="seg" role="group" aria-label="${t("language")}"><button data-l="en" aria-pressed="${getLang() === "en"}">English</button><button data-l="cs" aria-pressed="${getLang() === "cs"}">Čeština</button></div></div>`;
     foot = `<button class="btn" data-ob="next">${t("start")}</button><p class="sub" style="text-align:center;font-size:14px;margin:4px 0 0">${t("noAccount")}</p><button class="link" id="ob-bk" style="justify-self:center">${t("bkHave")}</button>`;
   } else if (s === 1) {
-    body = `<h1>${t("obTrackT")}</h1><p class="sub">${t("obTrackS")}</p><div class="opts" role="radiogroup">${["kcal", "protein", "macros", "all"].map(v => opt("track", v, ob.track, t("trk_" + v), t("trk_" + v + "_d"))).join("")}</div>`;
+    body = `${head(t("obTrackT"), t("obTrackS"))}<div class="opts" role="radiogroup">${["kcal", "protein", "macros", "all"].map(v => opt("track", v, ob.track, t("trk_" + v), t("trk_" + v + "_d"))).join("")}</div>`;
   } else if (s === 2) {
-    body = `<h1>${t("obGoalT")}</h1><div class="opts" role="radiogroup">${["lose", "keep", "gain"].map(v => opt("goal", v, ob.goal, t("goal_" + v), t("goal_" + v + "_d"))).join("")}</div>`;
+    body = `${head(t("obGoalT"))}<div class="opts" role="radiogroup">${["lose", "keep", "gain"].map(v => opt("goal", v, ob.goal, t("goal_" + v), t("goal_" + v + "_d"))).join("")}</div>`;
   } else if (s === STEP.diet) {
-    body = `<h1>${t("obDietT")}</h1><p class="sub">${t("obDietS")}</p><div class="opts" role="radiogroup">${DIETS.map(v => opt("diet", v, ob.diet, t("diet_" + v), t("diet_" + v + "_d"))).join("")}</div>
+    body = `${head(t("obDietT"), t("obDietS"))}<div class="opts" role="radiogroup">${DIETS.map(v => opt("diet", v, ob.diet, t("diet_" + v), t("diet_" + v + "_d"))).join("")}</div>
       ${emphHTML(ob.emph)}`;
   } else if (s === STEP.body) {
-    body = `<h1>${t("obBodyT")}</h1><p class="sub">${t("obBodyS")}</p>
+    body = `${head(t("obBodyT"), t("obBodyS"))}
       <div class="fld"><span>${t("sex")}</span><div class="pills">${["m", "f", "x"].map(v => `<button class="pill" data-set="sex" data-v="${v}" aria-pressed="${b.sex === v}">${t("sex_" + v)}</button>`).join("")}</div></div>
       ${unitsSeg()}${bodyFields(b)}`;
   } else if (s === STEP.move) {
-    body = `<h1>${t("obMoveT")}</h1><p class="sub">${t("obMoveS")}</p><div class="opts" role="radiogroup">${[1, 2, 3, 4].map(v => opt("act", v, b.act, t("act_" + v), t("act_" + v + "_d"))).join("")}</div>`;
+    body = `${head(t("obMoveT"), t("obMoveS"))}<div class="opts" role="radiogroup">${[1, 2, 3, 4].map(v => opt("act", v, b.act, t("act_" + v), t("act_" + v + "_d"))).join("")}</div>`;
   } else if (s === STEP.train) {
-    body = `<h1>${t("obTrainT")}</h1><p class="sub">${t("obTrainS")}</p>
+    body = `${head(t("obTrainT"), t("obTrainS"))}
       <div class="opts" role="radiogroup">${[0, 1, 2, 3].map(v => opt("wk", v, b.wk, t("wk_" + v))).join("")}</div>
       ${b.wk ? `<div class="fld"><span>${t("ttype")}</span><div class="pills">${["gym", "cardio", "mixed", "sport"].map(v => `<button class="pill" data-set="type" data-v="${v}" aria-pressed="${b.type === v}">${t("type_" + v)}</button>`).join("")}</div></div>
       <div class="fld"><span>${t("tdur")}</span><div class="pills">${[30, 45, 60, 90].map(v => `<button class="pill" data-set="dur" data-v="${v}" aria-pressed="${b.dur === v}">${v} ${t("min")}</button>`).join("")}</div></div>` : ""}`;
   } else if (s === STEP.result) {
     const e = estimate(b, ob.goal, ob.diet, ob.emph);
     if (!ob.manual) { ob.kcal = e.kcal; ob.tg = e.tg; }
-    body = `<h1>${t("obTargetsT")}</h1>${ob.manual ? targetFields(ob, ob.track, ob.diet) + `<button class="link" data-ob="auto">${t("autoBack")}</button>` : resultHTML(e, ob.track, b, ob.goal, ob.diet, ob.emph) + `<button class="link" data-ob="adjust" style="justify-self:start">${t("adjust")}</button>`}`;
+    body = `${head(t("obTargetsT"))}${ob.manual ? targetFields(ob, ob.track, ob.diet) + `<button class="link" data-ob="auto">${t("autoBack")}</button>` : resultHTML(e, ob.track, b, ob.goal, ob.diet, ob.emph) + `<button class="link" data-ob="adjust" style="justify-self:start">${t("adjust")}</button>`}`;
     foot = `<button class="btn" data-ob="next">${standalone() ? t("done") : t("next")}</button>`;
   } else {
-    body = `<h1>${t("obInstallT")}</h1><p class="sub">${t("obInstallS")}</p><div class="guide" id="guide"></div>`;
+    body = `${head(t("obInstallT"), t("obInstallS"))}<div class="guide" id="guide"></div>`;
     foot = `${installEvt ? `<button class="btn ras" data-ob="install">${t("installNow")}</button>` : ""}<button class="btn ${installEvt ? "ghost" : ""}" data-ob="finish">${installEvt ? t("later") : t("done")}</button>`;
   }
-  app.innerHTML = `<div class="ob">${top}<div class="grow" style="display:grid;gap:14px;align-content:start">${body}</div><div class="foot">${foot}</div></div>`;
+  document.body.classList.add("noir");
+  app.innerHTML = `<div class="ob noir"><div class="grow">${body}</div><div class="foot">${foot}</div></div>`;
   if (s === STEP.install) mountGuide(app);
   bindOb();
 }
@@ -410,7 +474,7 @@ const darkQ = matchMedia("(prefers-color-scheme: dark)");
 function applyTheme() {
   const m = ST?.theme || "auto", dark = m === "dark" || (m === "auto" && darkQ.matches);
   document.documentElement.classList.toggle("dark", dark);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#22351c" : "#ffffff");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#0d0e0c");
   try { localStorage.setItem("sousto-theme", m); } catch (_) {}
 }
 darkQ.addEventListener?.("change", applyTheme);
@@ -436,8 +500,9 @@ function bindOb() {
   const obk = $("#ob-bk"); if (obk) obk.onclick = () => openRestore();
   app.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => {
     const k = b.dataset.pick, v = b.dataset.v;
-    if (k === "track" || k === "goal" || k === "diet") ob[k] = v; else ob.body[k] = +v;
-    renderOb();
+    if (k === "track" || k === "goal" || k === "diet") ob[k] = v; else { const w = ob.body.wk; ob.body[k] = +v; if (k === "wk" && !w !== !+v) return renderOb(); }
+    // The picked card gets its bite in place, without drawing the step again.
+    app.querySelectorAll(`[data-pick="${k}"]`).forEach(x => x.setAttribute("aria-checked", x === b));
   });
   app.querySelectorAll("[data-emph]").forEach(b => b.onclick = () => { toggleEmph(ob.emph, b.dataset.emph); syncEmph(app, ob.emph); });
   app.querySelectorAll("[data-un]").forEach(b => b.onclick = () => { readBody(app, ob.body); ST.units = b.dataset.un; saveST(); renderOb(); });
@@ -458,7 +523,7 @@ function bindOb() {
 function finishOb() {
   Object.assign(ST, { track: ob.track, goal: ob.goal, diet: ob.diet, emph: ob.emph, body: ob.body, kcal: ob.kcal, tg: ob.tg, auto: !ob.manual, onboarded: true, lang: getLang() });
   if (!wList().length) logWeight(ST.body.weight);
-  saveST(); ob = null; GD.stop(); render(); scrollTo(0, 0);
+  saveST(); ob = null; GD.stop(); render(); scrollTo(0, 0); setTimeout(() => crumbs($(".ringc"), 16), 500);
 }
 
 /* install guide: the animated phone lives in guide.js (same file as in Panev) */
@@ -473,34 +538,51 @@ function dayLabel(k) {
   if (k === S.dayKey(y)) return t("yesterday");
   return d.toLocaleDateString(getLang() === "cs" ? "cs-CZ" : "en-GB", { weekday: "short", day: "numeric", month: "short" });
 }
+// The week around the day shown: every day is a small bitten ring of how much of its target was eaten.
+function weekHTML() {
+  const d0 = S.parseDay(cur), mon = addDays(cur, -((d0.getDay() + 6) % 7)), tk = todayKey(), lc = getLang() === "cs" ? "cs-CZ" : "en-GB";
+  return Array.from({ length: 7 }, (_, i) => {
+    const k = addDays(mon, i), dt = S.parseDay(k), kc = k <= tk ? sumDay(k).kcal : 0, f = clamp(kc / goalKcal(k), 0, 1), over = kc > goalKcal(k) * 1.1, L = 2 * Math.PI * 44;
+    return `<button class="wd" data-go="${k}" ${k === cur ? 'aria-current="date"' : ""} ${k > tk ? "disabled" : ""} aria-label="${esc(dt.toLocaleDateString(lc, { weekday: "long", day: "numeric", month: "long" }))}${kc ? `, ${fmt(kc)} kcal` : ""}">${dt.toLocaleDateString(lc, { weekday: "short" }).slice(0, 2)}<span class="wr">${k === cur ? "" : `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44" fill="none" stroke="var(--line)" stroke-width="9"/>${f > 0 ? `<circle cx="50" cy="50" r="44" fill="none" stroke="var(--${over ? "ras" : "pis"})" stroke-width="9" stroke-linecap="round" transform="rotate(-90 50 50)" stroke-dasharray="${(L * f).toFixed(1)} ${L.toFixed(1)}"/>` : ""}</svg>`}${dt.getDate()}</span></button>`;
+  }).join("");
+}
 function renderMain() {
   updBadge();
   const d = day(cur), sum = sumDay(cur), goal = goalKcal(cur), left = goal - sum.kcal, over = left < 0;
   const f = clamp(sum.kcal / goal, 0, 1), C = 2 * Math.PI * 80, isToday = cur === S.dayKey(new Date());
   const n = tracked(ST.track);
   const nb = k => { const g = goalOf(cur, k), v = sum[k], pc = g ? clamp(v / g * 100, 0, 100) : 0, lim = k === "sug" || k === "salt";
-    return `<div class="nb ${k === "c" ? "c" : k === "f" ? "f" : ["fib", "sug", "salt"].includes(k) ? "x" : ""} ${lim && v > g ? "full" : ""}"><div class="l"><span>${t(NUTS.find(x => x[0] === k)[1])}</span><span>${k === "salt" ? fmt1(v) : fmt(v)} / ${k === "salt" ? fmt1(g) : fmt(g)} g</span></div><div class="bar"><i style="width:${pc}%"></i></div></div>`; };
+    return `<div class="nb ${k} ${lim && v > g ? "full" : ""}"><div class="l"><span>${t(NUTS.find(x => x[0] === k)[1])}</span><span>${k === "salt" ? fmt1(v) : fmt(v)} / ${k === "salt" ? fmt1(g) : fmt(g)} g</span></div><div class="bar"><i style="width:${pc}%"></i></div></div>`; };
+  // Meals with food are cards; the ones still empty wait in one card, each with its + (food goes straight there).
+  const by = m => d.items.filter(e => e.meal === m), none = ["b", "l", "d", "s"].filter(m => !by(m).length);
   const meals = ["b", "l", "d", "s"].map(m => {
-    const it = d.items.filter(e => e.meal === m); if (!it.length) return "";
+    const it = by(m); if (!it.length) return "";
     const tot = it.reduce((s, e) => s + (e.n.kcal || 0), 0);
-    return `<div class="meal"><h3>${t("meal_" + m)}<span>${fmt(tot)} kcal</span><button class="icon sm" data-mm="${m}" aria-label="${t("mealMenu")}: ${t("meal_" + m)}">${IC.dotsH}</button></h3>${it.map(e => `<button class="ent" data-ent="${e.id}"><span class="nm"><span>${esc(e.name)}</span><small>${esc([e.g ? fmt(e.g) + " g" : "", e.sub].filter(Boolean).join(" · "))}</small></span><b>${fmt(e.n.kcal || 0)} kcal</b></button>`).join("")}</div>`;
+    return `<div class="meal"><h3>${mealTile(m)}<span class="mt">${t("meal_" + m)}<small>${fmt(tot)} kcal</small></span><button class="icon sm" data-mm="${m}" aria-label="${t("mealMenu")}: ${t("meal_" + m)}">${IC.dotsH}</button><button class="icon sm" data-add="${m}" aria-label="${t("addTo", { meal: t("macc_" + m) })}">${IC.plus}</button></h3><div class="ents">${it.map(e => `<button class="ent" data-ent="${e.id}"><span class="nm"><span>${esc(e.name)}</span><small>${esc([e.g ? fmt(e.g) + " g" : "", e.sub].filter(Boolean).join(" · "))}</small></span><b>${fmt(e.n.kcal || 0)} kcal</b></button>`).join("")}</div></div>`;
   }).join("");
+  // What's left is shared out among the meals still ahead, with the same sums as the "What should I eat?" card.
+  const order = ["b", "l", "s", "d"], next = ideaSlot(), ahead = order.filter((m, i) => m === next || (i > order.indexOf(next) && none.includes(m)) || m === "s"), share = ahead.reduce((a, m) => a + SHARE[m], 0);
+  const slots = none.length ? `<div class="meal mslots">${none.map(m => { const bd = isToday && left >= 120 && ahead.includes(m) ? r10(Math.min(left * SHARE[m] / share, goal * SHARE[m] * 1.25)) : 0; return `<button class="mslot" data-add="${m}" aria-label="${t("addTo", { meal: t("macc_" + m) })}">${mealTile(m)}<span class="mt">${t("meal_" + m)}${bd >= 50 ? `<small>${t("slotAbout", { n: fmt(bd) })}</small>` : ""}</span><span class="pl">${IC.plus}</span></button>`; }).join("")}</div>` : "";
+  drawTabs();
   app.innerHTML = `
-  <div class="brandbar"><div class="brand" role="heading" aria-level="1">${WORD()}</div><div class="bbr"><button class="icon" id="ntf" aria-label="${t(badgeLit() ? "notifTLit" : "notifT")}">${IC.bell}${badgeLit() ? '<i class="badge"></i>' : ""}</button><button class="icon" id="prog" aria-label="${t("progress")}">${IC.bars}${tuneNow() ? '<i class="badge"></i>' : ""}</button><button class="icon" id="set" aria-label="${t("settings")}">${IC.gear}</button></div></div>
-  <div class="top"><button class="icon" data-day="-1" aria-label="−1">${IC.left}</button><button class="day" data-day="0">${esc(dayLabel(cur))}</button><button class="icon" data-day="1" aria-label="+1" ${isToday ? 'style="visibility:hidden"' : ""}>${IC.right}</button></div>
-  <div class="modebar"><button class="chip ${modeOf(cur) === "train" ? "tr" : ""}" id="mode">${t(modeOf(cur))} · ${fmt(goal)} kcal</button></div>
+  <div class="hero noir">
+  <div class="brandbar"><div class="brand" role="heading" aria-level="1">${WORD()}</div><div class="bbr"><button class="icon" id="ntf" aria-label="${t(badgeLit() ? "notifTLit" : "notifT")}">${IC.bell}${badgeLit() ? '<i class="badge"></i>' : ""}</button></div></div>
+  <div class="dayrow"><button class="day" data-day="0">${esc(dayLabel(cur))}</button><button class="chip ${modeOf(cur) === "train" ? "tr" : ""}" id="mode">${G(modeOf(cur) === "train" ? "protein" : "m_d")}${t(modeOf(cur))}</button></div>
+  <div class="weekr"><button class="icon" data-day="-1" aria-label="−1">${IC.left}</button><div class="week">${weekHTML()}</div><button class="icon" data-day="1" aria-label="+1" ${isToday ? "disabled" : ""}>${IC.right}</button></div>
   <div class="ringw"><svg viewBox="0 0 200 200" role="img" aria-label="${fmt(Math.abs(left))} ${over ? t("over") : t("left")}">
     <defs><mask id="ab" maskUnits="userSpaceOnUse" x="-20" y="-20" width="240" height="240"><rect x="-20" y="-20" width="240" height="240" fill="#fff"/><g id="bm">${f > 0 ? bites(-90 + 360 * Math.min(lastF, .999)) : ""}</g></mask></defs>
-    <circle cx="100" cy="100" r="80" fill="none" stroke="var(--line)" stroke-width="22"/>
-    <g mask="url(#ab)"><circle id="arc" cx="100" cy="100" r="80" fill="none" stroke="${over ? "var(--ras)" : "var(--pisd)"}" stroke-width="22" stroke-linecap="round" transform="rotate(-90 100 100)" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${(C * (1 - lastF)).toFixed(2)}" ${f > 0 ? "" : 'opacity="0"'}/></g></svg>
+    <circle cx="100" cy="100" r="80" fill="none" stroke="var(--line)" stroke-width="25"/>
+    <g mask="url(#ab)"><circle id="arc" cx="100" cy="100" r="80" fill="none" stroke="${over ? "var(--ras)" : "var(--pis)"}" stroke-width="25" stroke-linecap="round" transform="rotate(-90 100 100)" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${(C * (1 - lastF)).toFixed(2)}" ${f > 0 ? "" : 'opacity="0"'}/></g></svg>
     <div class="ringc ${over ? "over" : ""}"><b>${fmt(Math.abs(left))}</b><span>${over ? t("over") : t("left")}</span><span>${t("of")} ${fmt(goal)}</span></div></div>
   ${over ? `<p class="overmsg">${t("overMsg")}</p>` : ""}
   ${n.length ? `<div class="nut ${n.length >= 3 ? "cols" : ""}">${n.map(nb).join("")}</div>` : ""}
   ${FVC.filter(c => ST.emph.includes(c.k)).map(c => fvHTML(c, sum[c.k])).join("")}
-  ${waterHTML(d, cur)}
-  <div class="acts">${["scan", "search", "quick", "recent"].map(a => `<button class="act" data-a="${a}"><span>${IC[a]}</span>${t(a)}</button>`).join("")}</div>
+  </div>
+  <div class="acts">${["scan", "search", "recent", "quick"].map(a => `<button class="act" data-a="${a}">${IC[a]}${t(a)}</button>`).join("")}</div>
+  ${meals ? "" : `<div class="emptyst"><b>${t("empty")}</b>${t("emptyHint")}</div>`}
   ${isToday ? ideaCard(left, sum) : ""}
-  ${meals || `<div class="emptyst"><b>${t("empty")}</b>${t("emptyHint")}</div>`}
+  ${waterHTML(d, cur)}
+  ${meals}${slots}
   ${!isToday && d.items.length ? `<button class="btn ghost small cpday" id="cpday">${IC.copy} ${t("copyDay")}</button>` : ""}`;
   // Animate the arc (and its bite) from where it was.
   requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -514,16 +596,16 @@ function renderMain() {
     else { const x = S.parseDay(cur); x.setDate(x.getDate() + v); if (S.dayKey(x) <= S.dayKey(new Date())) cur = S.dayKey(x); }
     renderMain();
   });
+  app.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { cur = b.dataset.go; renderMain(); });
+  app.querySelectorAll("[data-add]").forEach(b => b.onclick = () => { slotPick = b.dataset.add; openSearch(); });
   $("#mode").onclick = () => { const dd = day(cur); dd.mode = modeOf(cur) === "train" ? "rest" : "train"; saveDay(cur, dd); renderMain(); };
-  $("#set").onclick = openSettings;
   $("#ntf").onclick = openNotif;
-  $("#prog").onclick = openProgress;
   try { pushSummary(); } catch (_) {}
   const wo = $("#wopen"); if (wo) { wo.onclick = () => openDrinks(); $("#wplus").onclick = () => addDrink("water", imp() ? defMl("water") : GLASS); }
   app.querySelectorAll("[data-mm]").forEach(b => b.onclick = () => openMealMenu(b.dataset.mm));
   const cpd = $("#cpday"); if (cpd) cpd.onclick = () => copyTo(day(cur).items, t("copied2"));
   const ib = $("#idea"); if (ib) ib.onclick = () => openIdeas(ideaSlot());
-  app.querySelectorAll("[data-a]").forEach(b => b.onclick = () => ({ scan: openScan, search: openSearch, quick: openQuick, recent: openRecent })[b.dataset.a]());
+  app.querySelectorAll("[data-a]").forEach(b => b.onclick = () => ({ scan: openScan, search: () => openSearch({ focus: true }), quick: () => openQuick(), recent: openRecent })[b.dataset.a]());
   app.querySelectorAll("[data-ent]").forEach(b => b.onclick = () => { const e = day(cur).items.find(x => x.id === b.dataset.ent); if (e) openEntry(e); });
 }
 
@@ -535,6 +617,7 @@ function addEntry(item, g, meal) {
   const d = day(cur), first = !d.items.length && cur === S.dayKey(new Date()); d.items.push(e); saveDay(cur, d);
   renderMain();
   const sk = first ? streak() : 0;
+  crumbs($(".fab"));
   toast(t("added", { name: item.name }) + (sk >= 2 ? " · " + plural(sk, "days") + " " + t("inRow") : ""), () => { const dd = day(cur); dd.items = dd.items.filter(x => x.id !== e.id); saveDay(cur, dd); renderMain(); });
 }
 
@@ -544,7 +627,7 @@ function openAmount(item, opts = {}) {
   let g = e?.g ?? item.g ?? item.portions?.[0]?.g ?? 100, meal = e?.meal || mealNow();
   const maxG = Math.max(500, ...(item.portions || []).map(p => p.g * 3), g * 2);
   const pick = opts.pick, rec = !pick && item.ref?.startsWith("r:") && recipeById(item.ref);
-  const head = item.ref && !pick ? `<button class="icon" id="fav" aria-label="${t("fav")}" style="color:var(--ras)">${isFav(item.ref) ? IC.starOn : IC.star}</button>` : "";
+  const head = item.ref && !pick ? `<button class="icon" id="fav" aria-label="${t("fav")}" style="color:var(--rast)">${isFav(item.ref) ? IC.starOn : IC.star}</button>` : "";
   const sh = openSheet(item.name, `
     ${item.sub ? `<p class="sub" style="margin:-8px 0 0">${esc(item.sub)}</p>` : ""}
     <div class="big"><b id="a-k">0</b><span>kcal</span></div>
@@ -552,7 +635,7 @@ function openAmount(item, opts = {}) {
     <div class="row2"><label class="fld" style="flex:1"><span>${t("gramsLabel")}</span><div class="inp"><input id="a-g" type="text" inputmode="decimal" autocomplete="off" min="0" max="${MAX_G}" value="${g}"><em>g</em></div></label></div>
     <input id="a-r" type="range" min="0" max="${maxG}" step="1" value="${g}" aria-label="${t("gramsLabel")}">
     ${n.length ? `<div class="mini" id="a-n"></div>` : ""}
-    ${pick ? "" : `<div class="fld"><span>${t("meal")}</span><div class="pills">${["b", "l", "d", "s"].map(m => `<button class="pill" data-m="${m}" aria-pressed="${m === meal}">${t("meal_" + m)}</button>`).join("")}</div></div>`}
+    ${pick ? "" : `<div class="fld"><span>${t("meal")}</span>${mealPick(meal)}</div>`}
     ${rec ? `<button class="link" id="a-rec" style="justify-self:start">${t("editOwn")}</button>` : ""}
     ${item.sid && !pick && !e ? (S.get("reported", []).includes?.(item.sid) ? `<p class="small" style="margin:0">${t("repAlready")}</p>` : `<button class="link small" id="a-rep" style="justify-self:start">${t("repBtn")}</button>`) : ""}`,
     e ? `<div class="row2"><button class="btn ghost small" id="a-del" style="flex:none">${t("del")}</button><button class="btn" id="a-ok">${t("save")}</button></div>` : `<button class="btn" id="a-ok">${pick ? t("addToRecipe") : t("add")}</button>`, head);
@@ -566,7 +649,7 @@ function openAmount(item, opts = {}) {
     const nn = calcN(item.per, g);
     sh.querySelector("#a-k").textContent = fmt(nn.kcal || 0);
     const box = sh.querySelector("#a-n");
-    if (box) box.innerHTML = n.map(k => `<div><b>${nn[k] == null ? "–" : (k === "salt" ? fmt1(nn[k]) : fmt1(nn[k])) + " g"}</b>${t(NUTS.find(x => x[0] === k)[1])}</div>`).join("");
+    if (box) box.innerHTML = n.map(k => `<div class="${k}"><b>${nn[k] == null ? "–" : (k === "salt" ? fmt1(nn[k]) : fmt1(nn[k])) + " g"}</b>${t(NUTS.find(x => x[0] === k)[1])}</div>`).join("");
     sh.querySelectorAll("[data-pg]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.pg === g));
   };
   gi.oninput = () => upd("g"); ri.oninput = () => upd("r");
@@ -628,7 +711,7 @@ function ideaSlot() {
 function ideaCard(left, sum) {
   const slot = ideaSlot(), budget = r10(slotBudget(slot, left)), fvTo = fvTodo(sum).map(c => t("fvLeft_" + c.k, { n: Math.ceil(c.left - 1e-9) })).join(" · ");
   const sub = left < 120 ? t("ideaDone") : t("ideaSub", { n: fmt(budget), meal: t("macc_" + slot) });
-  return `<button class="idea" id="idea"><span class="ii">${LOGO("ib")}</span><span class="it"><b>${t("ideaBtn")}</b><small>${esc(sub)}${fvTo && left >= 120 ? " · " + esc(fvTo) : ""}</small></span>${IC.right}</button>`;
+  return `<button class="idea" id="idea">${tile("idea", "pis")}<span class="it"><b>${t("ideaBtn")}</b><small>${esc(sub)}${fvTo && left >= 120 ? " · " + esc(fvTo) : ""}</small></span>${IC.right}</button>`;
 }
 // A stable random number per day, so ideas don't jump around every time the screen redraws.
 const seeded = (str) => { let h = 2166136261; for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return ((h >>> 0) % 1000) / 1000; };
@@ -664,20 +747,20 @@ function openIdeas(slot = mealNow(), round = 0) {
   const left = goalKcal(cur) - sumDay(cur).kcal, light = left < 120;
   const list = rankIdeas(slot, left, round).slice(0, 4), n = tracked(ST.track);
   const nm = x => getLang() === "cs" ? x.cs : x.en;
-  const sh = openSheet(t("ideasT"), `
-    <div class="pills">${["b", "l", "d", "s"].map(m => `<button class="pill" data-im="${m}" aria-pressed="${m === slot}">${t("meal_" + m)}</button>`).join("")}</div>
-    <p class="sub" style="margin:0">${light ? t("ideasDoneLead") : t("ideasLead", { n: fmt(r10(slotBudget(slot, left))), meal: t("macc_" + slot) })}</p>
-    ${list.length ? list.map((r, i) => `<div class="ic"><div class="ic-h"><b>${esc(nm(r.idea))}</b><span>${fmt(r.n.kcal)} kcal</span></div>
+  const sh = openPage("ideas", { title: t("ideasT"), sub: light ? t("ideasDoneLead") : t("ideasLead", { n: fmt(r10(slotBudget(slot, left))), meal: t("macc_" + slot) }), icon: "m_" + slot, color: MC[slot], fill: clamp(1 - left / goalKcal(cur), .08, .97) }, `
+    ${mealPick(slot, "data-im")}
+    ${list.length ? list.map((r, i) => `<div class="ic"><div class="ic-h">${tile("m_" + slot, MC[slot])}<b>${esc(nm(r.idea))}</b><span>${fmt(r.n.kcal)} kcal</span></div>
       <p class="small">${r.parts.map(x => `${esc(nm(x.food))} ${fmt(x.g)} g`).join(" · ")}</p>
-      ${n.length ? `<div class="ic-n">${n.slice(0, 3).map(k => `<span>${fmt(r.n[k])} g ${t(NUTS.find(x => x[0] === k)[1]).toLowerCase()}</span>`).join("")}</div>` : ""}
+      ${n.length ? `<div class="ic-n">${n.slice(0, 3).map(k => `<span class="${k}">${fmt(r.n[k])} g ${t(NUTS.find(x => x[0] === k)[1]).toLowerCase()}</span>`).join("")}</div>` : ""}
       <div class="ic-b"><button class="btn small" data-log="${i}">${IC.plus} ${t("logIt")}</button><button class="btn ghost small" data-shop="${i}">${IC.cart} ${t("toShop")}</button></div></div>`).join("") : `<div class="msg">${t("ideasNone")}</div>`}
-    <button class="btn ghost small" id="more">${t("moreIdeas")}</button>
-    <p class="small">${t("ideasNote")}</p>`, "", shopBtn());
-  sh.querySelector("#shopb").onclick = openShop;
+    <div class="row2 wrap" style="align-items:center"><button class="btn ghost small" id="more">${t("moreIdeas")}</button><button class="btn ghost small" id="shopl">${IC.cart} ${t("shopT")}</button></div>
+    <p class="small">${t("ideasNote")}</p>`);
+  const shopB = () => { sh.querySelector("#shopl").innerHTML = `${IC.cart} ${t("shopT")}${shop().some(x => !x.done) ? ` (${shop().filter(x => !x.done).length})` : ""}`; };
+  shopB(); sh.querySelector("#shopl").onclick = () => { openShop(); sheetCleanup = shopB; };
   sh.querySelectorAll("[data-shop]").forEach(b => b.onclick = () => {
     const r = list[+b.dataset.shop], have = new Set(shop().filter(x => !x.done).map(x => norm(x.name))), all = shop();
     for (const x of r.parts) { const name = nm(x.food); if (!have.has(norm(name))) { all.push({ id: uid(), name, done: false }); have.add(norm(name)); } }
-    S.set("shop", all); sh.querySelector("#shopb").outerHTML = shopBtn(); sh.querySelector("#shopb").onclick = openShop; toast(t("shopAdded"));
+    S.set("shop", all); shopB(); toast(t("shopAdded"));
   });
   sh.querySelectorAll("[data-im]").forEach(b => b.onclick = () => openIdeas(b.dataset.im, 0));
   sh.querySelector("#more").onclick = () => openIdeas(slot, round + 1);
@@ -687,7 +770,7 @@ function openIdeas(slot = mealNow(), round = 0) {
       const it = foodItem(x.food), e = { id: uid(), ts: Date.now(), meal: slot, name: it.name, sub: label, ref: it.ref, idea: r.idea.id, g: x.g, per: it.per, n: calcN(it.per, x.g) };
       d.items.push(e); ids.push(e.id);
     }
-    saveDay(cur, d); closeSheet(); renderMain();
+    saveDay(cur, d); closePage(); crumbs($(".fab"));
     toast(t("added", { name: label }), () => { const dd = day(cur); dd.items = dd.items.filter(x => !ids.includes(x.id)); saveDay(cur, dd); renderMain(); });
   });
 }
@@ -695,7 +778,8 @@ function openIdeas(slot = mealNow(), round = 0) {
 /* search */
 function openSearch(opts = {}) {
   const pick = opts.pick;
-  const sh = openSheet(pick ? t("pickIngr") : t("search"), `<div class="inp"><input id="q" type="search" placeholder="${t("searchPh")}" autocomplete="off" enterkeyhint="search"></div>${!pick && ST.panev && !isAndroid ? `<button class="btn ghost small pvp" id="pv-paste">${IC.copy} ${t("panevPaste")}</button>` : ""}<div id="res" class="list"></div>${pick ? "" : `<div class="row2 wrap"><button class="btn ghost small" id="mk">${IC.plus} ${t("createFood")}</button><button class="btn ghost small" id="mkr">${IC.book} ${t("newRecipe")}</button></div>`}`);
+  const slot = slotPick;
+  const sh = openSheet(pick ? t("pickIngr") : slot ? t("addTo", { meal: t("macc_" + slot) }) : t("addFood"), `${pick ? "" : `<div class="how">${[["scan", "ras"], ["recent", "man"], ["quick", "pis"], ["drink", "wat"]].map(([k, c]) => `<button data-how="${k}"><span class="tile t-${c}">${k === "drink" ? G("water") : IC[k].replace("<svg", '<svg class="g"')}</span>${t(k === "drink" ? "drinksT" : k)}</button>`).join("")}</div>`}<div class="inp">${IC.search.replace("<svg", '<svg class="g"')}<input id="q" type="search" placeholder="${t("searchPh")}" autocomplete="off" enterkeyhint="search"></div>${!pick && ST.panev && !isAndroid ? `<button class="btn ghost small pvp" id="pv-paste">${IC.copy} ${t("panevPaste")}</button>` : ""}<div id="res" class="list"></div>${pick ? "" : `<div class="row2 wrap"><button class="btn ghost small" id="mk">${IC.plus} ${t("createFood")}</button><button class="btn ghost small" id="mkr">${IC.book} ${t("newRecipe")}</button></div>`}`);
   const q = sh.querySelector("#q"), res = sh.querySelector("#res");
   const row = (it, i) => `<button class="li" data-i="${i}"><span class="nm"><span>${esc(it.name)}</span><small>${esc([it.sub, it.ref?.startsWith("r:") ? t("recipePortion", { n: fmt(it.per.kcal * it.g / 100) }) : fmt(it.per.kcal) + " kcal / 100 g",
     it.chain && it.portions[0] ? t("chainPortion", { n: fmt(it.per.kcal * it.portions[0].g / 100), l: it.portions[0].label }) : ""].filter(Boolean).join(" · "))}</small></span><span class="plus">+</span></button>`;
@@ -727,7 +811,9 @@ function openSearch(opts = {}) {
     const mine = products(), pr = Object.values(mine).filter(p => p.per).map(p => ({ ...prodItem(p), grp: "yours" }));
     // Basics that don't fit how you eat are left out of the list, but still found when you type them.
     const bs = FOODS.map(f => ({ ...foodItem(f), grp: fits(f, ST.diet) ? "basics" : "otherDiet", alt: norm(f.en + " " + f.cs) }));
-    let all = [...fv, ...rc, ...pr.filter(p => !isFav(p.ref)), ...bs.filter(b => !isFav(b.ref) && (s || b.grp === "basics"))];
+    // Before typing: what's eaten most often lately is right there.
+    const rec = !s && !pick ? recentItems().filter(e => e.per && e.ref && !isFav(e.ref) && !e.ref.startsWith("r:")).slice(0, 6).map(e => ({ ref: e.ref, name: e.name, sub: e.sub, per: e.per, g: e.g, fvp: e.fvp || null, portions: portionsFor(e.ref), grp: "recent" })) : [];
+    let all = [...fv, ...rec, ...rc, ...pr.filter(p => !isFav(p.ref)), ...bs.filter(b => !isFav(b.ref) && (s || b.grp === "basics"))];
     if (s) {
       // Every word has to be there, in any order and any Czech ending ("jogurty proteinové" finds "Proteinový jogurt").
       all = all.filter(it => { const h = it.alt || norm(it.name + " " + it.sub); return words.every(w => h.includes(w)); })
@@ -769,8 +855,10 @@ function openSearch(opts = {}) {
   if (opts.q) q.value = opts.q;
   draw();
   const pv = sh.querySelector("#pv-paste"); if (pv) pv.onclick = pasteFromPanev;
+  sh.querySelectorAll("[data-how]").forEach(b => b.onclick = () => ({ scan: openScan, recent: openRecent, quick: () => openQuick(), drink: () => openDrinks() })[b.dataset.how]());
   if (!pick) { sh.querySelector("#mk").onclick = () => openProductForm({ name: q.value.trim() }); sh.querySelector("#mkr").onclick = () => openRecipe({ name: q.value.trim(), portions: 1, parts: [] }); }
-  setTimeout(() => q.focus(), 320);
+  // With the ways to add on top, the keyboard waits for a tap; picking an ingredient or a shared text starts typing.
+  if (pick || opts.focus) setTimeout(() => q.focus(), 320);
 }
 
 /* quick add */
@@ -783,7 +871,7 @@ function openQuick(e, pre) {
     <label class="fld"><span>${t("kcal")}</span><div class="inp"><input id="q-k" type="number" inputmode="numeric" value="${has ? Math.round(e.n.kcal || 0) : ""}" placeholder="0"><em>kcal</em></div></label>
     ${n.length ? `<div class="fields">${n.map(k => `<label class="fld"><span>${t(NUTS.find(x => x[0] === k)[1])}</span><div class="inp"><input data-qn="${k}" type="text" inputmode="decimal" autocomplete="off" value="${has && e.n[k] != null ? String(Math.round(e.n[k] * 10) / 10).replace(".", getLang() === "cs" ? "," : ".") : ""}" placeholder="0"><em>g</em></div></label>`).join("")}</div>` : ""}
     <label class="fld"><span>${t("quickName")}</span><div class="inp"><input id="q-n" type="text" maxlength="120" value="${has ? esc(e.name) : ""}" placeholder="${t("quickNamePh")}"></div></label>
-    <div class="fld"><span>${t("meal")}</span><div class="pills">${["b", "l", "d", "s"].map(m => `<button class="pill" data-m="${m}" aria-pressed="${m === meal}">${t("meal_" + m)}</button>`).join("")}</div></div>`,
+    <div class="fld"><span>${t("meal")}</span>${mealPick(meal)}</div>`,
     isE ? `<div class="row2"><button class="btn ghost small" id="q-del" style="flex:none">${t("del")}</button><button class="btn" id="q-ok">${t("save")}</button></div>` : `<button class="btn" id="q-ok">${t("add")}</button>`);
   sh.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { meal = b.dataset.m; sh.querySelectorAll("[data-m]").forEach(x => x.setAttribute("aria-pressed", x === b)); });
   if (!has) setTimeout(() => sh.querySelector("#q-k").focus(), 320);
@@ -822,7 +910,7 @@ function openRecent() {
   const sh = openSheet(t("recentT"), like + (rows.length ? `${fv.length ? `<div class="grp">${t("favs")}</div>` : ""}<div class="list">${rows.map((r, i) => `${i === fv.length && fv.length ? `<div class="grp">${t("recent")}</div>` : ""}<div style="display:flex;align-items:center;gap:6px"><button class="li" data-r="${i}" style="flex:1"><span class="nm"><span>${esc(r.name)}</span><small>${esc([r.g ? fmt(r.g) + " g" : "", r.sub].filter(Boolean).join(" · "))}</small></span><span class="k">${fmt(r.kcal)} kcal</span><span class="plus">+</span></button>${r.per ? `<button class="icon" data-re="${i}" aria-label="${t("edit")}">${IC.edit}</button>` : ""}</div>`).join("")}</div>` : like ? "" : `<div class="emptyst">${t("recentEmpty")}</div>`));
   sh.querySelectorAll("[data-yc]").forEach(b => b.onclick = () => copyTo(yd.filter(e => b.dataset.yc === "all" || e.meal === b.dataset.yc), t("addedFromY"), cur));
   const item = r => ({ ref: r.ref, name: r.name, sub: r.sub, per: r.per, n: r.n, g: r.g, fvp: r.fvp || null, portions: portionsFor(r.ref) });
-  sh.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { const r = rows[+b.dataset.r]; closeSheet(); addEntry(item(r), r.per ? r.g || 100 : null, mealNow()); });
+  sh.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { const r = rows[+b.dataset.r], m = mealNow(); closeSheet(); addEntry(item(r), r.per ? r.g || 100 : null, m); });
   sh.querySelectorAll("[data-re]").forEach(b => b.onclick = () => openAmount(item(rows[+b.dataset.re])));
 }
 
@@ -1001,12 +1089,14 @@ function download(blob, name) {
 // most drinks hydrate about like water, coffee a little less, beer clearly less.
 // Drinks with calories (per 100 ml) are also written into the food log, so nothing is counted twice or forgotten.
 const DRINKS = [
-  ["water", "💧", 1, null, 250], ["sparkling", "🫧", 1, null, 250], ["tea", "🍵", 1, null, 250], ["coffee", "☕", .9, null, 250],
-  ["latte", "☕", .9, { kcal: 40, p: 2.2, c: 3.6, f: 1.7, fib: 0, sug: 3.4, salt: .1 }, 250], ["milk", "🥛", 1, { kcal: 46, p: 3.4, c: 4.8, f: 1.5, fib: 0, sug: 4.8, salt: .1 }, 250],
-  ["juice", "🧃", .9, { kcal: 45, p: .6, c: 10, f: .1, fib: .2, sug: 9, salt: 0 }, 250], ["soda", "🥤", .9, { kcal: 42, p: 0, c: 10.6, f: 0, fib: 0, sug: 10.6, salt: 0 }, 330],
-  ["zero", "🥤", 1, null, 330], ["energy", "⚡", .85, { kcal: 45, p: 0, c: 11, f: 0, fib: 0, sug: 11, salt: .2 }, 250],
-  ["energy0", "⚡", .9, null, 250], ["beer", "🍺", .6, { kcal: 42, p: .5, c: 3.6, f: 0, fib: 0, sug: .2, salt: 0 }, 500]
-].map(([k, ic, h, per, ml]) => ({ k, ic, h, per, ml }));
+  ["water", 1, null, 250], ["sparkling", 1, null, 250], ["tea", 1, null, 250], ["coffee", .9, null, 250],
+  ["latte", .9, { kcal: 40, p: 2.2, c: 3.6, f: 1.7, fib: 0, sug: 3.4, salt: .1 }, 250], ["milk", 1, { kcal: 46, p: 3.4, c: 4.8, f: 1.5, fib: 0, sug: 4.8, salt: .1 }, 250],
+  ["juice", .9, { kcal: 45, p: .6, c: 10, f: .1, fib: .2, sug: 9, salt: 0 }, 250], ["soda", .9, { kcal: 42, p: 0, c: 10.6, f: 0, fib: 0, sug: 10.6, salt: 0 }, 330],
+  ["zero", 1, null, 330], ["energy", .85, { kcal: 45, p: 0, c: 11, f: 0, fib: 0, sug: 11, salt: .2 }, 250],
+  ["energy0", .9, null, 250], ["beer", .6, { kcal: 42, p: .5, c: 3.6, f: 0, fib: 0, sug: .2, salt: 0 }, 500]
+].map(([k, h, per, ml]) => ({ k, h, per, ml }));
+// The colour of each drink's tile (the pictograms are in js/art.js).
+const DC = { water: "wat", sparkling: "wat", tea: "pis", coffee: "man", latte: "man", milk: "wht", juice: "man", soda: "ras", zero: "wht", energy: "blu", energy0: "wht", beer: "man" };
 const DRINK = Object.fromEntries(DRINKS.map(x => [x.k, x]));
 const GLASS = 250;
 // Drinks count with their hydration share; "water" is the old plain total from 1.7.0.
@@ -1020,7 +1110,7 @@ function waterGoal(k = cur) {
 function waterHTML(d, k) {
   const goal = waterGoal(k); if (!goal) return "";
   const h = hydration(d), pc = clamp(h / goal * 100, 0, 100);
-  return `<div class="water"><button class="wopen" id="wopen"><span class="wi">${IC.drop}</span><span class="nb wb"><span class="l"><span>${t("water")} ${IC.right}</span><span>${volN(h)} / ${fmtVL(goal)}</span></span><span class="bar"><i style="width:${pc}%"></i></span></span></button>
+  return `<div class="water"><button class="wopen" id="wopen">${tile("drop", "wat")}<span class="nb w wb"><span class="l"><span>${t("water")} ${IC.right}</span><span>${volN(h)} / ${fmtVL(goal)}</span></span><span class="bar"><i style="width:${pc}%"></i></span></span></button>
     <button class="icon sm wp" id="wplus" aria-label="${t("waterMore", { v: fmtV(imp() ? defMl("water") : GLASS) })}">${IC.plus}</button></div>`;
 }
 const drinkName = k => t("dr_" + k);
@@ -1046,7 +1136,7 @@ let lastDrink = "water";
 function openDrinks() {
   let k = lastDrink, ml = defMl(k), typed = false;
   const sh = openSheet(t("drinksT"), `
-    <div class="dgrid">${DRINKS.map(x => `<button class="dk" data-dk="${x.k}" aria-pressed="${x.k === k}"><span>${x.ic}</span>${esc(drinkName(x.k))}</button>`).join("")}</div>
+    <div class="dgrid">${DRINKS.map(x => `<button class="dk" data-dk="${x.k}" aria-pressed="${x.k === k}">${tile(x.k, DC[x.k])}${esc(drinkName(x.k))}</button>`).join("")}</div>
     <div class="fld"><span>${t("howMuch")}</span><div class="pills">${DPILLS().map(v => `<button class="pill" data-ml="${v}">${fmtV(v)}</button>`).join("")}</div></div>
     <div class="inp"><input id="d-ml" type="text" inputmode="decimal" autocomplete="off" min="0" step="${imp() ? 0.5 : 1}" aria-label="${imp() ? "fl oz" : "ml"}"><em>${imp() ? "fl oz" : "ml"}</em></div>
     <p class="small" id="d-note" style="margin:0"></p>
@@ -1063,7 +1153,7 @@ function openDrinks() {
   };
   const list = () => {
     const d = day(cur), box = sh.querySelector("#d-list");
-    box.innerHTML = d.drinks.length || d.water ? `<div class="grp">${t("drankToday", { n: fmtVL(hydration(d)) })}</div><div class="list">${d.water ? `<div class="drow"><span>💧</span><span class="nm"><span>${t("dr_water")}</span></span><b>${fmtV(d.water)}</b><button class="icon sm" data-dold aria-label="${t("del")}">${IC.x}</button></div>` : ""}${d.drinks.slice().reverse().map(x => `<div class="drow"><span>${DRINK[x.k].ic}</span><span class="nm"><span>${esc(drinkName(x.k))}</span><small>${new Date(x.ts).toLocaleTimeString(getLang() === "cs" ? "cs-CZ" : "en-GB", { hour: "2-digit", minute: "2-digit" })}</small></span><b>${fmtV(x.ml)}</b><button class="icon sm" data-dx="${x.id}" aria-label="${t("del")}">${IC.x}</button></div>`).join("")}</div>` : "";
+    box.innerHTML = d.drinks.length || d.water ? `<div class="grp">${t("drankToday", { n: fmtVL(hydration(d)) })}</div><div class="list">${d.water ? `<div class="drow">${tile("water", "wat")}<span class="nm"><span>${t("dr_water")}</span></span><b>${fmtV(d.water)}</b><button class="icon sm" data-dold aria-label="${t("del")}">${IC.x}</button></div>` : ""}${d.drinks.slice().reverse().map(x => `<div class="drow">${tile(x.k, DC[x.k])}<span class="nm"><span>${esc(drinkName(x.k))}</span><small>${new Date(x.ts).toLocaleTimeString(getLang() === "cs" ? "cs-CZ" : "en-GB", { hour: "2-digit", minute: "2-digit" })}</small></span><b>${fmtV(x.ml)}</b><button class="icon sm" data-dx="${x.id}" aria-label="${t("del")}">${IC.x}</button></div>`).join("")}</div>` : "";
     box.querySelectorAll("[data-dx]").forEach(b => b.onclick = () => { removeDrink(b.dataset.dx); list(); renderMain(); });
     const old = box.querySelector("[data-dold]"); if (old) old.onclick = () => { const d2 = day(cur); d2.water = 0; saveDay(cur, d2); list(); renderMain(); };
   };
@@ -1142,7 +1232,7 @@ function applyTune(i) {
 let wkOff = 0, wOpen = false;
 function openProgress() {
   wkOff = 0;
-  const sh = openSheet(t("progress"), `<div id="pg" class="pg"></div>`);
+  const sh = openPage("prog", { title: t("tab_prog"), icon: "chart", color: "man", fill: .7 }, `<div id="pg" class="pg"></div>`);
   const box = sh.querySelector("#pg"), lc = getLang() === "cs" ? "cs-CZ" : "en-GB";
   const draw = () => {
     const sk = streak(), best = Math.max(sk, bestStreak());
@@ -1179,7 +1269,7 @@ function openProgress() {
       : `<p style="margin:0">${t("tuneSug", { n: fmt(ti.newRest), o: fmt(ti.now) })}</p><p class="small" style="margin:0">${t("tuneWhy", { m: fmt(ti.burn) })}</p>
          <div class="row2 wrap"><button class="btn small" id="t-yes">${t("tuneYes", { n: fmt(ti.newRest) })}</button><button class="btn ghost small" id="t-no">${t("tuneNo")}</button></div>`;
     box.innerHTML = `
-      <div class="card streak"><span class="sk">${LOGO("ib")}</span><div><b>${sk ? plural(sk, "days") + " " + t("inRow") : t("streak0")}</b><small>${best > sk ? t("bestS", { n: plural(best, "days") }) + " · " : ""}${t("streakNote")}</small></div></div>
+      <div class="card streak bit on"><span class="sk">${sk}</span><div><b>${sk ? plural(sk, "days").replace(/^\S+\s/, "") + " " + t("inRow") : t("streak0")}</b><small>${best > sk ? t("bestS", { n: plural(best, "days") }) + " · " : ""}${t("streakNote")}</small></div></div>
       <button class="btn ghost small" id="recap">${IC.photo}${t("recapBtn")}</button>
       <div class="card"><div class="ch"><h3>${wkLabel}</h3><div class="nav"><button class="icon sm" id="wk-p" aria-label="−7">${IC.left}</button><button class="icon sm" id="wk-n" aria-label="+7" ${wkOff ? "" : "disabled"}>${IC.right}</button></div></div>
         <div class="wk">${bars}</div>
@@ -1233,7 +1323,7 @@ function recapData(kind, off) {
 }
 async function recapImage(R, showW) {
   const W = 1080, H = 1350, P = 80, c = document.createElement("canvas"); c.width = W; c.height = H;
-  const g = c.getContext("2d"), C = { bg: "#22351c", card: "#2a4023", ink: "#f1f5e6", mut: "#c8d4bc", pis: "#b5d06a", ras: "#ff86a1", line: "#3e5836" };
+  const g = c.getContext("2d"), C = { bg: "#0d0e0c", card: "#1b1c19", ink: "#f6f7f2", mut: "#a8ac9f", pis: "#c1e266", ras: "#ff5c86", line: "#31332d" };
   await Promise.all(["700 64px Unbounded", "400 30px Figtree", "700 30px Figtree"].map(f => document.fonts.load(f).catch(() => {})));
   const H1 = "Unbounded, Figtree, sans-serif", TX = "Figtree, system-ui, sans-serif";
   const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
@@ -1385,7 +1475,6 @@ function openMealMenu(m) {
 
 /* ---------- shopping list ---------- */
 const shop = () => { const s = S.get("shop", []); return Array.isArray(s) ? s.filter(isObj).map(x => ({ id: String(x.id || uid()), name: String(x.name ?? "").trim().slice(0, 120), done: x.done === true })).filter(x => x.name) : []; };
-const shopBtn = () => { const n = shop().filter(x => !x.done).length; return `<button class="icon" id="shopb" aria-label="${t("shopT")}">${IC.cart}${n ? `<i class="cnt">${n > 99 ? "99+" : n}</i>` : ""}</button>`; };
 function openShop() {
   const sh = openSheet(t("shopT"), `<div class="row2"><div class="inp"><input id="sh-in" type="text" maxlength="120" placeholder="${t("shopPh")}" enterkeyhint="done"></div><button class="btn small" id="sh-add">${t("add")}</button></div><div id="sh-l" class="list"></div><div class="row2 wrap" id="sh-f"></div>`);
   const inp = sh.querySelector("#sh-in"), box = sh.querySelector("#sh-l"), foot = sh.querySelector("#sh-f");
@@ -1440,7 +1529,7 @@ function bkHTML() {
   if (!c) return `<p class="small" style="margin:0">${t("bkIntro")}</p><button class="btn small" id="bk-on">${t("bkOn")}</button><button class="btn ghost small" id="bk-rest">${t("bkHave")}</button>`;
   return `<p class="small" style="margin:0"><b>${t("bkIsOn")}</b> ${esc(bkWhen(c.last))}</p>
     <div class="row2 wrap"><button class="btn ghost small" id="bk-now">${t("bkNow")}</button><button class="btn ghost small" id="bk-code">${t("bkShow")}</button></div>
-    <button class="btn ghost small" id="bk-off" style="color:var(--ras)">${t("bkOff")}</button>`;
+    <button class="btn ghost small" id="bk-off" style="color:var(--rast)">${t("bkOff")}</button>`;
 }
 function bindBk(sh, before) {
   const box = sh.querySelector("#bkg"); if (!box) return;
@@ -1474,6 +1563,7 @@ function showCode(code, first) {
     closeSheet();
     if (!first) return;
     S.set("cloud", { code, last: 0, h: "" });
+    if (pageEl) { pageEl.querySelector("#bkg .bkb").innerHTML = bkHTML(); bindBk(pageEl, () => {}); }
     toast(t("bkOnDone"));
     cloudSync(true).then(() => toast(t("bkSaved"))).catch(e => toast(bkErr(e) + " " + t("bkLater")));
   };
@@ -1494,7 +1584,7 @@ function openRestore() {
       if (!isObj(j) || j.app !== "sousto" || !isObj(j.data)) throw new Error("decrypt");
       S.restore(j.data); S.set("cloud", { code: C.fmtCode(code), last: r.updated || Date.now(), checked: Date.now(), h: "" });
       ST = loadST(); applyTheme(); if (ST.lang) setLang(ST.lang);
-      ob = null; cur = S.dayKey(new Date()); closeSheet(); render(); toast(t("bkRestored"));
+      ob = null; cur = S.dayKey(new Date()); closeAll(); render(); toast(t("bkRestored"));
     } catch (e) { btn.disabled = false; msg.textContent = bkErr(e); }
   };
   btn.onclick = go; inp.onkeydown = e => { if (e.key === "Enter") go(); };
@@ -1615,9 +1705,10 @@ function bindRem(sh) {
 const GO = /^#go=(drinks|weight|water|scan|search|quick)$/;
 function goTo(where) {
   if (!ST.onboarded) return;
+  if (where !== "weight" && pageEl) closePage(true);
   const today = S.dayKey(new Date());
   if (where !== "weight" && cur !== today) { cur = today; closeSheet(true); renderMain(); }
-  ({ drinks: openDrinks, weight: openProgress, water: () => addDrink("water", imp() ? defMl("water") : GLASS), scan: openScan, search: () => openSearch(), quick: () => openQuick() })[where]?.();
+  ({ drinks: openDrinks, weight: openProgress, water: () => addDrink("water", imp() ? defMl("water") : GLASS), scan: openScan, search: () => openSearch({ focus: true }), quick: () => openQuick() })[where]?.();
 }
 function goFromHash() {
   // From the "Kolik kalorií má…" pages (kalorie/): #food=b:roll opens that food ready to log.
@@ -1625,21 +1716,21 @@ function goFromHash() {
   if (fd) {
     history.replaceState(null, "", location.pathname + location.search);
     const f = FOODS.find(x => x.id === decodeURIComponent(fd[1]));
-    if (f && ST.onboarded) { closeSheet(true); cur = S.dayKey(new Date()); renderMain(); setTimeout(() => openAmount(foodItem(f)), 400); }
+    if (f && ST.onboarded) { closeSheet(true); closePage(true); cur = S.dayKey(new Date()); renderMain(); setTimeout(() => openAmount(foodItem(f)), 400); }
     return;
   }
   // From a restaurant page (kalorie/): #food=c:mc-big-mac opens that item, once the chains' file is loaded.
   const cf = location.hash.match(/^#food=c(?::|%3A)([a-z0-9-]+)$/i);
   if (cf) {
     history.replaceState(null, "", location.pathname + location.search);
-    if (ST.onboarded) loadChains().then(() => { const r = chainRow(cf[1]); if (r) { closeSheet(true); cur = S.dayKey(new Date()); renderMain(); setTimeout(() => openAmount(chainItem(r, getLang(), t("portionWord"))), 400); } });
+    if (ST.onboarded) loadChains().then(() => { const r = chainRow(cf[1]); if (r) { closeSheet(true); closePage(true); cur = S.dayKey(new Date()); renderMain(); setTimeout(() => openAmount(chainItem(r, getLang(), t("portionWord"))), 400); } });
     return;
   }
   // From a product page (kalorie/): #code=5449000000996 opens that product, from the app's own list or Open Food Facts.
   const cd = location.hash.match(/^#code=(\d{8,14})$/);
   if (cd) {
     history.replaceState(null, "", location.pathname + location.search);
-    if (ST.onboarded && validEAN(cd[1])) { closeSheet(true); cur = S.dayKey(new Date()); renderMain(); setTimeout(() => handleCode(cd[1], s => toast(s)), 400); }
+    if (ST.onboarded && validEAN(cd[1])) { closeSheet(true); closePage(true); cur = S.dayKey(new Date()); renderMain(); setTimeout(() => handleCode(cd[1], s => toast(s)), 400); }
     return;
   }
   // Shared into Sousto from another app (Android): a photo, a Panev recipe, a barcode or any text.
@@ -1655,7 +1746,7 @@ function goFromHash() {
 }
 addEventListener("hashchange", goFromHash);
 async function fromShare(text) {
-  closeSheet(true); cur = S.dayKey(new Date()); renderMain();
+  closeSheet(true); closePage(true); cur = S.dayKey(new Date()); renderMain();
   await new Promise(r => setTimeout(r, 400));
   if (text == null) {
     const c = await caches.open("share-in"), res = await c.match("./__shared-photo"); await c.delete("./__shared-photo");
@@ -1696,40 +1787,52 @@ function openNotif() {
 }
 
 /* settings */
-function openSettings() {
-  const b = ST.body;
+// One row per thing: its pictogram, what it's set to, and a tap opens it in place. Everything saves by itself.
+function openSettings(open = "", top = 0) {
+  const b = ST.body, cs = getLang() === "cs";
   const sel = (id, vals, cur, lab) => `<div class="inp"><select id="${id}">${vals.map(v => `<option value="${v}" ${v == cur ? "selected" : ""}>${esc(lab(v))}</option>`).join("")}</select></div>`;
-  const sh = openSheet(t("settings"), `
-    <div class="setgrp"><h3>${t("language")}</h3><div class="seg wide" role="group"><button data-l="en" aria-pressed="${getLang() === "en"}">English</button><button data-l="cs" aria-pressed="${getLang() === "cs"}">Čeština</button></div></div>
-    <div class="setgrp"><h3>${t("look")}</h3><div class="seg wide" role="group" aria-label="${t("look")}">${THEMES.map(v => `<button data-th="${v}" aria-pressed="${ST.theme === v}">${t("th_" + v)}</button>`).join("")}</div></div>
-    <div class="setgrp"><h3>${t("units")}</h3><div class="seg wide" role="group" aria-label="${t("units")}">${UNITS.map(u => `<button data-un="${u}" aria-pressed="${ST.units === u}">${t("u_" + u)}</button>`).join("")}</div><p class="small" style="margin:0">${t("u_" + ST.units + "_d")}</p></div>
-    <div class="setgrp"><h3>${t("tracking")}</h3><div class="pills">${["kcal", "protein", "macros", "all"].map(v => `<button class="pill" data-tr="${v}" aria-pressed="${ST.track === v}">${t("trk_" + v)}</button>`).join("")}</div></div>
-    <div class="setgrp"><h3>${t("water")}</h3><div class="pills">${["auto", "custom", "off"].map(v => `<button class="pill" data-wm="${v}" aria-pressed="${ST.waterMode === v}">${v === "auto" ? `${t("wAuto")} · <span id="w-auto"></span>` : t("w_" + v)}</button>`).join("")}</div>
-      <label class="fld ${ST.waterMode === "custom" ? "" : "hide"}" id="w-cust"><span>${t("wGoal")}</span><div class="inp"><input id="w-goal" type="text" inputmode="decimal" autocomplete="off" step="${ST.units === "us" ? 1 : 0.1}" value="${volIn(ST.water)}"><em>${volU()}</em></div></label>
-      <p class="small" style="margin:0" id="w-note"></p></div>
-    <div class="setgrp" id="remg"><h3>${t("remT")}</h3><div class="remb" style="display:grid;gap:10px">${remHTML()}</div></div>
-    ${"setAppBadge" in navigator ? `<div class="setgrp"><h3>${t("badgeT")}</h3><div class="offrow"><button class="tgl" id="badge" role="switch" aria-checked="${ST.badge}" aria-labelledby="badge-l"><i></i></button><span><b id="badge-l">${t("badgeOn")}</b><small>${t(isIOS ? "badgeSi" : "badgeS")}</small></span></div></div>` : ""}
-    <div class="setgrp" id="eat"><h3>${t("eatStyle")}</h3><div class="pills">${DIETS.map(v => `<button class="pill" data-diet="${v}" aria-pressed="${ST.diet === v}">${t("diet_" + v)}</button>`).join("")}</div>${emphHTML(ST.emph)}</div>
-    <div class="setgrp"><h3>${t("targets")}</h3><div id="tgs" style="display:grid;gap:12px"></div></div>
-    <div class="setgrp" id="prof"><h3>${t("profile")}</h3>
-      <div class="pills">${["lose", "keep", "gain"].map(v => `<button class="pill" data-goal="${v}" aria-pressed="${ST.goal === v}">${t("goal_" + v)}</button>`).join("")}</div>
-      <div class="pills">${["m", "f", "x"].map(v => `<button class="pill" data-sx="${v}" aria-pressed="${b.sex === v}">${t("sex_" + v)}</button>`).join("")}</div>
+  const VAL = {
+    lang: () => cs ? "Čeština" : "English", look: () => t("th_" + ST.theme), units: () => t("u_" + ST.units),
+    tgs: () => `${fmt(ST.kcal.rest)} / ${fmt(ST.kcal.train)} kcal`, track: () => t("trk_" + ST.track),
+    prof: () => `${t("goal_" + ST.goal)} · ${fmtW(ST.body.weight)}`, eat: () => [t("diet_" + ST.diet), ...ST.emph.map(v => t("emph_" + v))].join(" · "),
+    water: () => ST.waterMode === "off" ? t("w_off") : fmtVL(waterGoal(todayKey())), rem: () => t(ST.rem.on ? "onW" : "offW"), badge: () => t(ST.badge ? "onW" : "offW"),
+    bk: () => t(cloud() ? "onW" : "offW"), panev: () => t(ST.panev ? "onW" : "offW"), data: () => t("dataS"), inst: () => t("instS")
+  };
+  const row = (k, icon, c, title, body, id = "") => `<details class="srow" name="set" data-row="${k}" ${id ? `id="${id}"` : ""} ${open === k ? "open" : ""}><summary>${tile(icon, c)}<span class="st"><b>${title}</b><small data-val="${k}">${esc(VAL[k]())}</small></span>${IC.right}</summary><div class="bd">${body}</div></details>`;
+  const pill = (at, vals, cur, lab) => `<div class="pills">${vals.map(v => `<button class="pill" ${at}="${v}" aria-pressed="${cur === v}">${lab(v)}</button>`).join("")}</div>`;
+  const sh = openPage("set", { title: t("settings"), icon: "sliders", color: "blu", fill: .55 }, `
+    <h2 class="sgh">${t("setYou")}</h2><div class="sets">
+    ${row("tgs", "target", "pis", t("targets"), `<div id="tgs" style="display:grid;gap:12px"></div>`)}
+    ${row("prof", "person", "man", t("profile"), `${pill("data-goal", ["lose", "keep", "gain"], ST.goal, v => t("goal_" + v))}
+      ${pill("data-sx", ["m", "f", "x"], b.sex, v => t("sex_" + v))}
       ${bodyFields(b)}
       <label class="fld"><span>${t("obMoveT")}</span>${sel("s-act", [1, 2, 3, 4], b.act, v => t("act_" + v))}</label>
       <label class="fld"><span>${t("obTrainT")}</span>${sel("s-wk", [0, 1, 2, 3], b.wk, v => t("wk_" + v))}</label>
       <div class="tg"><label class="fld"><span>${t("ttype")}</span>${sel("s-type", ["gym", "cardio", "mixed", "sport"], b.type, v => t("type_" + v))}</label>
-      <label class="fld"><span>${t("tdur")}</span>${sel("s-dur", [30, 45, 60, 90], b.dur, v => v + " " + t("min"))}</label></div></div>
-    ${standalone() ? "" : `<div class="setgrp"><h3>${t("installAgain")}</h3><div class="guide" id="guide"></div>${installEvt ? `<button class="btn ras small" id="inst">${t("installNow")}</button>` : ""}</div>`}
-    <div class="setgrp"><h3>Panev</h3><div class="offrow"><button class="tgl" id="s-pv" role="switch" aria-checked="${ST.panev}" aria-labelledby="s-pvl"><i></i></button><span><b id="s-pvl">${t("panevSet")}</b><small>${t(isAndroid ? "panevSetA" : "panevSetS")}</small></span></div></div>
-    <div class="setgrp" id="bkg"><h3>${t("bkT")}</h3><div class="bkb" style="display:grid;gap:10px">${bkHTML()}</div></div>
-    <div class="setgrp"><h3>${t("data")}</h3><p class="small">${t("privacy")}</p>
+      <label class="fld"><span>${t("tdur")}</span>${sel("s-dur", [30, 45, 60, 90], b.dur, v => v + " " + t("min"))}</label></div>`, "prof")}
+    ${row("eat", "omni", "ras", t("eatStyle"), `${pill("data-diet", DIETS, ST.diet, v => t("diet_" + v))}${emphHTML(ST.emph)}`, "eat")}
+    ${row("track", "macros", "blu", t("tracking"), pill("data-tr", ["kcal", "protein", "macros", "all"], ST.track, v => t("trk_" + v)))}
+    ${row("water", "drop", "wat", t("water"), `<div class="pills">${["auto", "custom", "off"].map(v => `<button class="pill" data-wm="${v}" aria-pressed="${ST.waterMode === v}">${v === "auto" ? `${t("wAuto")} · <span id="w-auto"></span>` : t("w_" + v)}</button>`).join("")}</div>
+      <label class="fld ${ST.waterMode === "custom" ? "" : "hide"}" id="w-cust"><span>${t("wGoal")}</span><div class="inp"><input id="w-goal" type="text" inputmode="decimal" autocomplete="off" step="${ST.units === "us" ? 1 : 0.1}" value="${volIn(ST.water)}"><em>${volU()}</em></div></label>
+      <p class="small" style="margin:0" id="w-note"></p>`)}</div>
+    <h2 class="sgh">${t("setApp")}</h2><div class="sets">
+    ${row("rem", "bell", "ras", t("remT"), `<div class="remb" style="display:grid;gap:10px">${remHTML()}</div>`, "remg")}
+    ${"setAppBadge" in navigator ? row("badge", "one", "man", t("badgeT"), `<div class="offrow"><button class="tgl" id="badge" role="switch" aria-checked="${ST.badge}" aria-labelledby="badge-l"><i></i></button><span><b id="badge-l">${t("badgeOn")}</b><small>${t(isIOS ? "badgeSi" : "badgeS")}</small></span></div>`) : ""}
+    ${row("lang", "globe", "wat", t("language"), `<div class="seg wide" role="group"><button data-l="en" aria-pressed="${!cs}">English</button><button data-l="cs" aria-pressed="${cs}">Čeština</button></div>`)}
+    ${row("look", "look", "blk", t("look"), `<div class="seg wide" role="group" aria-label="${t("look")}">${THEMES.map(v => `<button data-th="${v}" aria-pressed="${ST.theme === v}">${t("th_" + v)}</button>`).join("")}</div>`)}
+    ${row("units", "ruler", "pis", t("units"), `<div class="seg wide" role="group" aria-label="${t("units")}">${UNITS.map(u => `<button data-un="${u}" aria-pressed="${ST.units === u}">${t("u_" + u)}</button>`).join("")}</div><p class="small" style="margin:0">${t("u_" + ST.units + "_d")}</p>`)}
+    ${standalone() ? "" : row("inst", "phone", "blu", t("installAgain"), `<div class="guide" id="guide"></div>${installEvt ? `<button class="btn ras small" id="inst">${t("installNow")}</button>` : ""}`)}</div>
+    <h2 class="sgh">${t("data")}</h2><div class="sets">
+    ${row("bk", "cloud", "wat", t("bkT"), `<div class="bkb" style="display:grid;gap:10px">${bkHTML()}</div>`, "bkg")}
+    ${row("data", "data", "man", t("dataT"), `<p class="small" style="margin:0">${t("privacy")}</p>
       <button class="btn ghost small" id="exp">${t("exportD")}</button>
       <label class="btn ghost small" style="cursor:pointer">${t("importD")}<input id="imp" type="file" accept="application/json,.json" class="hide"></label>
       <button class="btn ghost small" id="send">${t("transfer")}</button><p class="small" style="margin:-4px 0 0">${t("transferS")}</p>
       <button class="btn ghost small" id="csv">${t("csv")}</button>
-      <button class="btn ghost small" id="wipe" style="color:var(--ras)">${t("wipe")}</button></div>
-    <p class="small"><a href="./kalorie/" target="_blank" rel="noopener">${t("calPages")}</a></p>
-    ${creditsHTML()}<p class="small">${verHTML()}<br>${t("offAttr")}</p>`, `<button class="btn" id="s-ok">${t("save")}</button>`);
+      <button class="btn ghost small" id="wipe" style="color:var(--rast)">${t("wipe")}</button>`)}
+    ${row("panev", "link", "ras", t("panevSet"), `<div class="offrow"><button class="tgl" id="s-pv" role="switch" aria-checked="${ST.panev}" aria-labelledby="s-pvl"><i></i></button><span><b id="s-pvl">${t("panevSet")}</b><small>${t(isAndroid ? "panevSetA" : "panevSetS")}</small></span></div>`)}</div>
+    ${creditsHTML()}<p class="small">${verHTML()}<br>${t("offAttr")}<br><a href="./kalorie/" target="_blank" rel="noopener">${t("calPages")}</a></p>`);
+  sh.scrollTop = top;
   bindSupport(sh);
   const readProfile = () => {
     readBody(sh, ST.body);
@@ -1747,29 +1850,35 @@ function openSettings() {
     if (a) a.onclick = () => { ST.auto = true; readProfile(); applyAuto(); drawTg(); };
   };
   drawTg();
+  // Whatever changes is saved right away; the rows show the new value. Fields count once they're left.
+  const vals = () => sh.querySelectorAll("[data-val]").forEach(x => { x.textContent = VAL[x.dataset.val](); });
+  const commit = () => { readAll(); readW(); if (ST.body.weight !== w0) { w0 = ST.body.weight; logWeight(w0); } saveST(); };
+  const soon = () => setTimeout(() => { if (pageEl === sh) { commit(); vals(); } });
+  sh.addEventListener("change", soon); sh.addEventListener("click", e => { if (!e.target.closest("input")) soon(); });
+  pageLeave = commit;
+  const again = k => { pageLeave = null; renderMain(); openSettings(k, sh.scrollTop); };
   // Details change the automatic numbers live.
   const live = () => { if (ST.auto) { readProfile(); applyAuto(); drawTg(); } };
   sh.querySelector("#prof").addEventListener("input", live);
   sh.querySelector("#prof").addEventListener("change", live);
-  sh.querySelectorAll("[data-l]").forEach(x => x.onclick = () => { readAll(); setLang(x.dataset.l); ST.lang = x.dataset.l; saveST(); if (ST.rem.on) remLater(); closeSheet(true); renderMain(); openSettings(); });
+  sh.querySelectorAll("[data-l]").forEach(x => x.onclick = () => { readAll(); setLang(x.dataset.l); ST.lang = x.dataset.l; saveST(); if (ST.rem.on) remLater(); again("lang"); });
   sh.querySelectorAll("[data-th]").forEach(x => x.onclick = () => { ST.theme = x.dataset.th; saveST(); applyTheme(); sh.querySelectorAll("[data-th]").forEach(y => y.setAttribute("aria-pressed", y === x)); });
-  sh.querySelectorAll("[data-un]").forEach(x => x.onclick = () => { if (x.dataset.un === ST.units) return; readAll(); readW(); if (ST.body.weight !== w0) logWeight(ST.body.weight); ST.units = x.dataset.un; saveST(); if (ST.rem.on) remLater(); closeSheet(true); renderMain(); openSettings(); });
+  sh.querySelectorAll("[data-un]").forEach(x => x.onclick = () => { if (x.dataset.un === ST.units) return; readAll(); readW(); if (ST.body.weight !== w0) logWeight(ST.body.weight); ST.units = x.dataset.un; saveST(); if (ST.rem.on) remLater(); again("units"); });
   sh.querySelectorAll("[data-tr]").forEach(x => x.onclick = () => { readAll(); ST.track = x.dataset.tr; sh.querySelectorAll("[data-tr]").forEach(y => y.setAttribute("aria-pressed", y === x)); drawTg(); });
   sh.querySelectorAll("[data-goal]").forEach(x => x.onclick = () => { readAll(); ST.goal = x.dataset.goal; sh.querySelectorAll("[data-goal]").forEach(y => y.setAttribute("aria-pressed", y === x)); live(); });
   sh.querySelectorAll("[data-diet]").forEach(x => x.onclick = () => { readAll(); ST.diet = x.dataset.diet; sh.querySelectorAll("[data-diet]").forEach(y => y.setAttribute("aria-pressed", y === x)); if (ST.auto) applyAuto(); drawTg(); });
   sh.querySelectorAll("[data-emph]").forEach(x => x.onclick = () => { readAll(); toggleEmph(ST.emph, x.dataset.emph); syncEmph(sh, ST.emph); if (ST.auto) applyAuto(); drawTg(); });
   const wNote = () => { sh.querySelector("#w-auto").textContent = fmtVL(r50(clamp(clamp(readU(sh, "weight", true) ?? ST.body.weight, 30, 300) * 30, 1200, 5000))); sh.querySelector("#w-note").textContent = ST.waterMode === "auto" ? t(imp() ? "wAutoSi" : "wAutoS") : ST.waterMode === "custom" ? t("wCustS") : ""; };
+  let w0 = ST.body.weight;
   const readW = () => { const el = sh.querySelector("#w-goal"); if (el.value === el.defaultValue) return; const v = parseFloat(String(el.value).replace(",", ".")); if (v > 0) ST.water = clamp(r50(volFrom(v)), 500, 6000); };
   bindRem(sh);
   const bg = sh.querySelector("#badge"); if (bg) bg.onclick = () => { ST.badge = !ST.badge; bg.setAttribute("aria-checked", ST.badge); saveST(); updBadge(); };
   sh.querySelectorAll("[data-wm]").forEach(x => x.onclick = () => { readW(); ST.waterMode = x.dataset.wm; sh.querySelectorAll("[data-wm]").forEach(y => y.setAttribute("aria-pressed", y === x)); sh.querySelector("#w-cust").classList.toggle("hide", ST.waterMode !== "custom"); wNote(); if (ST.waterMode === "custom") sh.querySelector("#w-goal").focus(); });
   sh.querySelector("#prof").addEventListener("input", wNote); wNote();
   sh.querySelectorAll("[data-sx]").forEach(x => x.onclick = () => { readAll(); ST.body.sex = x.dataset.sx; sh.querySelectorAll("[data-sx]").forEach(y => y.setAttribute("aria-pressed", y === x)); live(); });
-  const w0 = ST.body.weight;
-  sh.querySelector("#s-ok").onclick = () => { readAll(); readW(); if (ST.body.weight !== w0) logWeight(ST.body.weight); saveST(); closeSheet(); renderMain(); };
   sh.querySelector("#s-pv").onclick = e => { ST.panev = !ST.panev; e.currentTarget.setAttribute("aria-checked", ST.panev); saveST(); };
   const inst = sh.querySelector("#inst"); if (inst) inst.onclick = () => { installEvt.prompt(); installEvt = null; };
-  if (sh.querySelector("#guide")) { mountGuide(sh); sheetCleanup = () => GD.stop(); }
+  if (sh.querySelector("#guide")) mountGuide(sh);
   sh.querySelector("#exp").onclick = () => download(backupBlob(), `sousto-${S.dayKey(new Date())}.json`);
   sh.querySelector("#send").onclick = sendBackup;
   sh.querySelector("#csv").onclick = exportCSV;
@@ -1779,7 +1888,7 @@ function openSettings() {
       const j = JSON.parse(await f.text());
       if (!isObj(j) || j.app !== "sousto" || !isObj(j.data)) throw 0;
       S.restore(j.data); ST = loadST(); applyTheme(); if (ST.lang) setLang(ST.lang);
-      closeSheet(); render(); toast(t("imported"));
+      closeAll(); render(); toast(t("imported"));
     } catch (_) { toast(t("importBad")); }
   };
   sh.querySelector("#wipe").onclick = () => wipeConfirm(sh.querySelector("#wipe"));
@@ -1789,7 +1898,7 @@ function openSettings() {
 function wipeConfirm(btn) {
   if (btn.dataset.armed) {
     const c = cloud(); if (c) C.del(PUSH_URL + "/bk", c.code).catch(() => {});
-    S.wipe(); ST = structuredClone(DEF); applyTheme(); setLang(detectLang()); ST.lang = getLang(); closeSheet(); cur = S.dayKey(new Date()); render(); return;
+    S.wipe(); ST = structuredClone(DEF); applyTheme(); setLang(detectLang()); ST.lang = getLang(); closeAll(); cur = S.dayKey(new Date()); render(); return;
   }
   btn.dataset.armed = "1"; btn.classList.remove("ghost"); btn.classList.add("ras"); btn.style.color = ""; btn.style.height = "auto"; btn.style.padding = "12px 16px"; btn.style.fontSize = "14px";
   btn.textContent = t("wipeQ") + (cloud() ? " " + t("wipeQbk") : "");
@@ -1856,7 +1965,7 @@ addEventListener("hashchange", recipeFromHash);
   await S.load();
   S.onWriteFail(() => setTimeout(() => toast(t("saveFail")), 700));
   await recipeFromHash();
-  ST = loadST(); applyTheme();
+  ST = loadST(); applyTheme(); initFeel();
   setLang(ST.lang || detectLang());
   render();
   setTimeout(shareWaiting, 5000);
@@ -1872,13 +1981,13 @@ addEventListener("hashchange", recipeFromHash);
   }
   // A new day starts at midnight even if the app stays open.
   let lastToday = S.dayKey(new Date());
-  setInterval(() => { const k = S.dayKey(new Date()); if (k !== lastToday) { updBadge(); if (cur === lastToday) { cur = k; if (ST.onboarded && !sheetEl) renderMain(); } lastToday = k; } }, 60000);
+  setInterval(() => { const k = S.dayKey(new Date()); if (k !== lastToday) { updBadge(); if (cur === lastToday) { cur = k; if (ST.onboarded && !sheetEl && !pageEl) renderMain(); } lastToday = k; } }, 60000);
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
     // A new version takes over in the background. Reload into it the moment nobody would notice:
     // right away if nothing is open, otherwise the next time the app goes to the background.
     let hadCtl = !!navigator.serviceWorker.controller, swap = false;
     const reload = () => { if (!swap) return; swap = false; location.reload(); };
-    navigator.serviceWorker.addEventListener("controllerchange", () => { if (!hadCtl) { hadCtl = true; return; } swap = true; if (!sheetEl && ST.onboarded && !document.querySelector("input:focus, textarea:focus")) reload(); });
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (!hadCtl) { hadCtl = true; return; } swap = true; if (!sheetEl && !pageEl && ST.onboarded && !document.querySelector("input:focus, textarea:focus")) reload(); });
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") reload(); else cloudSync(), navigator.serviceWorker.getRegistration().then(r => r?.update()).catch(() => {}); });
     navigator.serviceWorker.register("sw.js").then(remDaily).catch(() => {});
     navigator.serviceWorker.addEventListener("message", e => { if (e.data?.go) { closeSheet(true); goTo(e.data.go); } });
