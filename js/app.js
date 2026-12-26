@@ -10,7 +10,7 @@ import { makeGuide } from "./guide.js";
 import { G, tile, bigRing } from "./art.js";
 import { initFeel, crumbs } from "./feel.js";
 
-const VERSION = "2.0.0";
+const VERSION = "2.1.0";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -405,7 +405,7 @@ function renderDesk() {
     const q = window.qrcode(0, "H"); q.addData(url); q.make();
     const cv = $("#qr"); if (!cv) return;
     const g = cv.getContext("2d"), n = q.getModuleCount(), cell = Math.floor(cv.width / n), off = Math.floor((cv.width - cell * n) / 2);
-    g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = "#0d0e0c";
+    g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = "#161e11";
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect(off + c * cell, off + r * cell, cell, cell);
   };
   if (window.qrcode) draw();
@@ -482,7 +482,7 @@ const darkQ = matchMedia("(prefers-color-scheme: dark)");
 function applyTheme() {
   const m = ST?.theme || "auto", dark = m === "dark" || (m === "auto" && darkQ.matches);
   document.documentElement.classList.toggle("dark", dark);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#0d0e0c");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#161e11");
   try { localStorage.setItem("sousto-theme", m); } catch (_) {}
 }
 darkQ.addEventListener?.("change", applyTheme);
@@ -586,7 +586,6 @@ function renderMain() {
   ${n.length ? `<div class="nut ${n.length >= 3 ? "cols" : ""}">${n.map(nb).join("")}</div>` : ""}
   ${FVC.filter(c => ST.emph.includes(c.k)).map(c => fvHTML(c, sum[c.k])).join("")}
   </div>
-  <div class="acts">${["scan", "search", "recent", "quick"].map(a => `<button class="act" data-a="${a}">${IC[a]}${t(a)}</button>`).join("")}</div>
   ${meals ? "" : `<div class="emptyst"><b>${t("empty")}</b>${t("emptyHint")}</div>`}
   ${isToday ? ideaCard(left, sum) : ""}
   ${waterHTML(d, cur)}
@@ -613,7 +612,6 @@ function renderMain() {
   app.querySelectorAll("[data-mm]").forEach(b => b.onclick = () => openMealMenu(b.dataset.mm));
   const cpd = $("#cpday"); if (cpd) cpd.onclick = () => copyTo(day(cur).items, t("copied2"));
   const ib = $("#idea"); if (ib) ib.onclick = () => openIdeas(ideaSlot());
-  app.querySelectorAll("[data-a]").forEach(b => b.onclick = () => ({ scan: openScan, search: () => openSearch({ focus: true }), quick: () => openQuick(), recent: openRecent })[b.dataset.a]());
   app.querySelectorAll("[data-ent]").forEach(b => b.onclick = () => { const e = day(cur).items.find(x => x.id === b.dataset.ent); if (e) openEntry(e); });
 }
 
@@ -719,7 +717,7 @@ function ideaSlot() {
 function ideaCard(left, sum) {
   const slot = ideaSlot(), budget = r10(slotBudget(slot, left)), fvTo = fvTodo(sum).map(c => t("fvLeft_" + c.k, { n: Math.ceil(c.left - 1e-9) })).join(" · ");
   const sub = left < 120 ? t("ideaDone") : t("ideaSub", { n: fmt(budget), meal: t("macc_" + slot) });
-  return `<button class="idea" id="idea">${tile("idea", "pis")}<span class="it"><b>${t("ideaBtn")}</b><small>${esc(sub)}${fvTo && left >= 120 ? " · " + esc(fvTo) : ""}</small></span>${IC.right}</button>`;
+  return `<button class="idea" id="idea">${tile("idea", "blk")}<span class="it"><b>${t("ideaBtn")}</b><small>${esc(sub)}${fvTo && left >= 120 ? " · " + esc(fvTo) : ""}</small></span>${IC.right}</button>`;
 }
 // A stable random number per day, so ideas don't jump around every time the screen redraws.
 const seeded = (str) => { let h = 2166136261; for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return ((h >>> 0) % 1000) / 1000; };
@@ -1331,7 +1329,7 @@ function recapData(kind, off) {
 }
 async function recapImage(R, showW) {
   const W = 1080, H = 1350, P = 80, c = document.createElement("canvas"); c.width = W; c.height = H;
-  const g = c.getContext("2d"), C = { bg: "#0d0e0c", card: "#1b1c19", ink: "#f6f7f2", mut: "#a8ac9f", pis: "#c1e266", ras: "#ff5c86", line: "#31332d" };
+  const g = c.getContext("2d"), C = { bg: "#161e11", card: "#242d1c", ink: "#f6f7f2", mut: "#b0b8a3", pis: "#c1e266", ras: "#ff5c86", line: "#3b4730" };
   await Promise.all(["700 64px Unbounded", "400 30px Figtree", "700 30px Figtree"].map(f => document.fonts.load(f).catch(() => {})));
   const H1 = "Unbounded, Figtree, sans-serif", TX = "Figtree, system-ui, sans-serif";
   const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
