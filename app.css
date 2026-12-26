@@ -371,9 +371,9 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 .setgrp .msg,.setgrp .offrow{background:var(--soft)}
 
 /* toast */
-.toast{position:fixed;left:16px;right:16px;margin:0 auto;width:max-content;bottom:calc(var(--tabs) + 10px);transform:translateY(260%);background:var(--blk);color:#f6f7f2;border-radius:20px;padding:7px 7px 7px 18px;display:flex;gap:10px;align-items:center;z-index:40;transition:transform .3s cubic-bezier(.2,.8,.2,1);max-width:min(488px,calc(100% - 32px));box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.toast{position:fixed;left:16px;right:16px;margin:0 auto;width:max-content;bottom:calc(var(--tabs) + 10px);transform:translateY(260%);background:var(--blk);color:#f6f7f2;border-radius:20px;padding:7px 7px 7px 18px;display:flex;gap:10px;align-items:center;z-index:40;visibility:hidden;transition:transform .3s cubic-bezier(.2,.8,.2,1),visibility 0s .3s;max-width:min(488px,calc(100% - 32px));box-shadow:0 10px 30px rgba(0,0,0,.35)}
 .dark .toast{background:#33352f}
-.toast.on{transform:none}
+.toast.on{transform:none;visibility:visible;transition:transform .3s cubic-bezier(.2,.8,.2,1)}
 .toast span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .toast button{background:var(--pis);color:var(--on);border:0;border-radius:14px;font-weight:700;padding:0 14px;min-height:42px;flex:none}
 .toast.solo{padding:15px 18px}

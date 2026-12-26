@@ -240,6 +240,14 @@ function toast(msg, undo) {
   clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove("on"), 4000);
 }
 
+// When a window opens: a message that came with it, or one with Undo, moves above it. An older plain one goes away,
+// and a hidden one stays hidden (it used to fly across the screen with its old text).
+function toastForSheet() {
+  const el = $(".toast"); if (!el) return;
+  const fresh = performance.now() - toastAt < 100, undo = !!el.querySelector("button");
+  if (fresh || (undo && el.classList.contains("on"))) el.classList.add("up"); else { clearTimeout(toastT); el.classList.remove("on"); }
+}
+
 /* ---------- sheets and screens ---------- */
 // A sheet slides up over what's there (adding food, one entry). A page is a whole screen under the tab bar (ideas,
 // overview, settings); a sheet can open over it and closing it leads back to the page. Each takes one step in the
