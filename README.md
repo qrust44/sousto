@@ -54,6 +54,7 @@ Na stránce pro počítač v patičce a v aplikaci dole v Nastavení: „Made by
 - `js/app.js` obrazovky a logika, `js/guide.js` návod „Přidat na plochu“ (stejný soubor jako v aplikaci Panev), `js/i18n.js` všechny texty (EN + CS), `js/foods.js` základní potraviny, `js/store.js` úložiště, `js/scan.js` čtečka a Open Food Facts
 - `fonts/` Unbounded a Figtree (OFL), `vendor/` ZXing 0.23.0 (Apache 2.0) a qrcode-generator (MIT)
 - Ikony: `python3 make-icons.py` (potřebuje Pillow), logo jako SVG v křivkách: `python3 make-wordmark.py` (potřebuje fonttools)
+- `tools/toast.cjs` test hlášek (od 1.25.4): stará hláška se při otevření okna neukáže, hláška s Vrátit zůstane nad oknem; spustit s aplikací na portu 8766, nikam mimo počítač se nepřipojuje
 - `store/` snímky obrazovky (používá je i hrot.org v sekci Development → Apps)
 
 ## Identita

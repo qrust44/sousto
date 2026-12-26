@@ -8,7 +8,7 @@ import { loadPack, findCode, searchPack } from "./offline.js";
 import { loadChains, chainItem, chainRow, searchChains } from "./chains.js";
 import { makeGuide } from "./guide.js";
 
-const VERSION = "1.25.3";
+const VERSION = "1.25.4";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -220,16 +220,27 @@ function openReport(item) {
 }
 
 /* ---------- toast ---------- */
-let toastT = 0;
+let toastT = 0, toastAt = 0;
 function toast(msg, undo) {
   let el = $(".toast");
   if (!el) { el = document.createElement("div"); el.className = "toast"; el.setAttribute("role", "status"); document.body.appendChild(el); }
+  const shown = el.classList.contains("on"); toastAt = performance.now();
   el.className = "toast" + (undo ? "" : " solo") + (sheetEl ? " up" : "");
   el.innerHTML = `<span>${esc(msg)}</span>${undo ? `<button type="button">${t("undo")}</button>` : ""}`;
   // Undo works once, however fast it's tapped.
   if (undo) { let used = false; el.querySelector("button").onclick = () => { if (used) return; used = true; undo(); el.classList.remove("on"); }; }
+  // A new one starts from its own edge, not from where the last one was hidden.
+  if (!shown) { el.style.transition = "none"; void el.offsetWidth; el.style.transition = ""; }
   requestAnimationFrame(() => el.classList.add("on"));
   clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove("on"), 4000);
+}
+
+// When a window opens: a message that came with it, or one with Undo, moves above it. An older plain one goes away,
+// and a hidden one stays hidden (it used to fly across the screen with its old text).
+function toastForSheet() {
+  const el = $(".toast"); if (!el) return;
+  const fresh = performance.now() - toastAt < 100, undo = !!el.querySelector("button");
+  if (fresh || (undo && el.classList.contains("on"))) el.classList.add("up"); else { clearTimeout(toastT); el.classList.remove("on"); }
 }
 
 /* ---------- sheets ---------- */
@@ -242,7 +253,7 @@ function openSheet(title, body, foot = "", head = "") {
   // A sheet on its way out takes no more taps, however fast they come.
   const me = sheetEl; me.addEventListener("click", e => { if (sheetEl !== me) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
   document.body.append(scrimEl, sheetEl);
-  $(".toast")?.classList.add("up");
+  toastForSheet();
   scrimEl.onclick = () => closeSheet();
   sheetEl.querySelector("[data-close]").onclick = () => closeSheet();
   requestAnimationFrame(() => { scrimEl.classList.add("on"); sheetEl.classList.add("on"); });
@@ -254,7 +265,7 @@ function closeSheet(silent) {
   if (!sheetEl) return;
   const s = sheetEl, c = scrimEl; sheetEl = scrimEl = null;
   s.inert = true; s.style.pointerEvents = c.style.pointerEvents = "none";
-  $(".toast")?.classList.remove("up");
+  $(".toast.on")?.classList.remove("up");
   s.classList.remove("on"); c.classList.remove("on");
   setTimeout(() => { s.remove(); c.remove(); }, 300);
   if (!silent && history.state?.sheet) history.back();
