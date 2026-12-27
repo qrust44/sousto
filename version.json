@@ -4,5 +4,10 @@
   "state": "live",
   "updated": "2026-12-26",
   "url": "https://sousto.hrot.org/",
-  "code": "https://github.com/qrust44/sousto"
+  "code": "https://github.com/qrust44/sousto",
+  "facts": {
+    "foods": 530,
+    "chains": 857,
+    "products": 2000
+  }
 }
