@@ -2,7 +2,7 @@
 import math
 from PIL import Image, ImageDraw
 
-PICK = (22, 30, 17, 255)
+PICK = (24, 25, 23, 255)
 PIS = (193, 226, 102, 255)
 
 def ring(size, scale, bg, fg):

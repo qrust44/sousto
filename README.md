@@ -59,7 +59,7 @@ Na stránce pro počítač v patičce a v aplikaci dole v Nastavení: „Made by
 
 ## Identita (od 2.0)
 Pravidla jsou i nahoře v `app.css`.
-- **Černá s kapkou zelené je materiál** `#161E11`: hlavičky, spodní lišta a hlavní tlačítka jsou černé v obou vzhledech, úvodní průvodce a tmavý vzhled celé. Třída `.noir` udělá černou část stránky (přepíše barvy uvnitř). Světlý podklad `#F0F4E5`, karty bílé.
+- **Tmavě šedá (bez zeleného nádechu) je materiál** `#181917`: hlavičky, spodní lišta a hlavní tlačítka jsou tmavé v obou vzhledech, úvodní průvodce a tmavý vzhled celé. Třída `.noir` udělá černou část stránky (přepíše barvy uvnitř). Světlý podklad `#f1f2ef`, karty bílé.
 - **Ukousnutí je podpis:** co je vybrané nebo zmáčknuté, má ukousnutý roh (`.bit`), nakousnuté jsou i hlavičky, tlačítko + a kroužek ve značce.
 - **Barvy jsou příchutě** a každá znamená všude totéž: pistácie `#C1E266` = energie a vybraná odpověď, malina `#FF5C86` = přidat jídlo, bílkoviny, svačiny, přes limit, mango `#FFB340` = sacharidy, snídaně, trénink, borůvka `#A59CFF` = tuky a večeře, voda `#5FBEF7` = pití. Pistáciová je i karta „Co si dát?“ a vybraný den.
 - **Vzhled** (Nastavení → Vzhled): světlý, tmavý, nebo podle systému (výchozí). Tmavý je třída `dark` na `<html>`, nastaví ji už skript v `<head>` v `index.html` podle kopie volby v localStorage (`sousto-theme`), takže aplikace při startu nebliká. Lišta telefonu je vždy černá.

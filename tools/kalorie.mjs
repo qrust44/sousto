@@ -52,7 +52,7 @@ const head = ({ title, desc, path, ld }) => `<!DOCTYPE html>
 <link rel="canonical" href="${SITE}${path}">
 <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-<meta name="theme-color" content="#161e11">
+<meta name="theme-color" content="#181917">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Sousto">
 <meta property="og:locale" content="cs_CZ">
@@ -146,8 +146,8 @@ const CSS = `@font-face{font-family:Unbounded;src:url(/fonts/unbounded-latin-wgh
 @font-face{font-family:Figtree;src:url(/fonts/figtree-latin-ext-400-normal.woff2) format("woff2");font-weight:400;font-display:swap;unicode-range:U+0100-02AF}
 @font-face{font-family:Figtree;src:url(/fonts/figtree-latin-700-normal.woff2) format("woff2");font-weight:700;font-display:swap;unicode-range:U+0000-00FF,U+2000-206F}
 @font-face{font-family:Figtree;src:url(/fonts/figtree-latin-ext-700-normal.woff2) format("woff2");font-weight:700;font-display:swap;unicode-range:U+0100-02AF}
-:root{--bg:#fff;--ink:#151b10;--mut:#55604a;--line:#d9e0ca;--soft:#f0f4e5;--pis:#c1e266;--pick:#161e11;--ras:#c01c4d;color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--bg:#161e11;--ink:#f6f7f2;--mut:#b0b8a3;--line:#3b4730;--soft:#242d1c;--ras:#ff8aa8;color-scheme:dark}}
+:root{--bg:#fff;--ink:#161715;--mut:#5a5b57;--line:#dcddd8;--soft:#f1f2ef;--pis:#c1e266;--pick:#181917;--ras:#c01c4d;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#181917;--ink:#f6f7f2;--mut:#b0b1ac;--line:#3d3e3b;--soft:#252624;--ras:#ff8aa8;color-scheme:dark}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Figtree,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
 main,footer,.top{max-width:720px;margin:0 auto;padding:0 20px}

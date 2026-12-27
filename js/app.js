@@ -10,7 +10,7 @@ import { makeGuide } from "./guide.js";
 import { G, tile, bigRing } from "./art.js";
 import { initFeel, crumbs } from "./feel.js";
 
-const VERSION = "2.1.0";
+const VERSION = "2.1.1";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -405,7 +405,7 @@ function renderDesk() {
     const q = window.qrcode(0, "H"); q.addData(url); q.make();
     const cv = $("#qr"); if (!cv) return;
     const g = cv.getContext("2d"), n = q.getModuleCount(), cell = Math.floor(cv.width / n), off = Math.floor((cv.width - cell * n) / 2);
-    g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = "#161e11";
+    g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = "#181917";
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect(off + c * cell, off + r * cell, cell, cell);
   };
   if (window.qrcode) draw();
@@ -482,7 +482,7 @@ const darkQ = matchMedia("(prefers-color-scheme: dark)");
 function applyTheme() {
   const m = ST?.theme || "auto", dark = m === "dark" || (m === "auto" && darkQ.matches);
   document.documentElement.classList.toggle("dark", dark);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#161e11");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#181917");
   try { localStorage.setItem("sousto-theme", m); } catch (_) {}
 }
 darkQ.addEventListener?.("change", applyTheme);
@@ -1329,7 +1329,7 @@ function recapData(kind, off) {
 }
 async function recapImage(R, showW) {
   const W = 1080, H = 1350, P = 80, c = document.createElement("canvas"); c.width = W; c.height = H;
-  const g = c.getContext("2d"), C = { bg: "#161e11", card: "#242d1c", ink: "#f6f7f2", mut: "#b0b8a3", pis: "#c1e266", ras: "#ff5c86", line: "#3b4730" };
+  const g = c.getContext("2d"), C = { bg: "#181917", card: "#252624", ink: "#f6f7f2", mut: "#b0b1ac", pis: "#c1e266", ras: "#ff5c86", line: "#3d3e3b" };
   await Promise.all(["700 64px Unbounded", "400 30px Figtree", "700 30px Figtree"].map(f => document.fonts.load(f).catch(() => {})));
   const H1 = "Unbounded, Figtree, sans-serif", TX = "Figtree, system-ui, sans-serif";
   const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
