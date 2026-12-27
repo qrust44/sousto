@@ -88,3 +88,10 @@ https://sousto.hrot.org/#recipe=g.<base64url(gzip(JSON))>
 - `protein`, `carbs`, `fat`, `fiber`, `sugar` a `salt` jsou v gramech.
 - `fvp` je podíl ovoce a zeleniny v porci (0–1). `fruit` a `veg` ho dělí na ovoce a zeleninu. Když chybí, počítá se celé `fvp` jako zelenina.
 - Hodnoty mimo rozsah se oříznou a odkaz, který nejde přečíst, ukáže jen hlášku.
+
+## Licence
+Vlastní kód, texty a obrázky: [MIT](LICENSE), © Hrot. Cizí části mají dál svou licenci:
+- písma ve `fonts/`: SIL OFL
+- knihovny ve `vendor/`: ZXing a Tesseract Apache 2.0, qrcode-generator MIT
+- údaje o produktech (`data/products-cz.json` a stránky produktů v `kalorie/`): © přispěvatelé Open Food Facts, ODbL 1.0
+- jídla z restaurací (`data/chains.json`): výživové hodnoty z oficiálních tabulek řetězců; názvy a značky patří jim
