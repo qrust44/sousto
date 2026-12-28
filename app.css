@@ -561,3 +561,26 @@ body.deskmode .sheet.on{transform:translate(-50%,-50%);opacity:1}
 #sc-lab{margin-top:-4px}
 
 @media(prefers-reduced-motion:reduce){#arc,.sheet,.scrim,.tgl,.tgl i,.bit,.opt,.fab .fp,.toast{transition:none}.cam .frame::after,.page.in,.page.in *,.srow[open] .bd{animation:none!important}.prs,.icon.prs,.tab.prs,.wd.prs,.fab.prs .fp{transform:none}}
+
+/* entry photo: a thumbnail in the list, the photo in the entry's sheet, and full screen on a tap */
+.ent .nm{flex:1;min-width:0}
+.ent .eph{width:44px;height:44px;border-radius:12px;object-fit:cover;flex:none}
+.eph-box{display:grid;gap:8px}
+.ephb{padding:0;border:0;background:none;justify-self:start;border-radius:16px;overflow:hidden}
+.ephb img{display:block;max-width:100%;max-height:220px;border-radius:16px}
+.phview{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.88);display:grid;place-items:center;padding:16px;cursor:zoom-out}
+.phview img{max-width:100%;max-height:100%;border-radius:14px}
+
+/* the month calendar on the overview */
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;text-align:center}
+.cal .cw{font-size:12px;font-weight:700;color:var(--mut)}
+.cal .cd{aspect-ratio:1;display:grid;place-items:center;border-radius:12px;font:inherit;font-size:13px;font-weight:700;border:0;background:var(--soft);color:var(--mut);padding:0}
+.cal .cd.pad{background:none}
+.cal .cd.fut{background:none;opacity:.45}
+.cal .cd.ok{background:var(--pis);color:#181917}
+.cal .cd.hi{background:var(--ras);color:#181917}
+.cal .cd.lo{background:color-mix(in srgb,var(--pis) 35%,var(--soft));color:var(--ink)}
+.cal .cd.now{outline:2px solid var(--ink);outline-offset:1px}
+.calk{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--mut)}
+.calk i{display:inline-block;width:10px;height:10px;border-radius:4px;margin-right:6px;vertical-align:-1px}
+.calk i.ok{background:var(--pis)}.calk i.hi{background:var(--ras)}.calk i.lo{background:color-mix(in srgb,var(--pis) 35%,var(--soft))}

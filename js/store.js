@@ -1,6 +1,6 @@
 // Everything is kept in this browser's IndexedDB as key/value pairs, and mirrored in memory.
 // Keys: "settings", "products" (scanned and own foods), "favs", "recipes", "shop", "weights" ({day: kg}),
-// "d:YYYY-MM-DD" (one day's entries, mode and water).
+// "d:YYYY-MM-DD" (one day's entries, mode and water), "ph:<entry id>" (a small photo of that entry, a data URL).
 const DB = "sousto", OS = "kv";
 let db = null;
 const mem = new Map();
@@ -55,7 +55,7 @@ export function wipe() {
   for (const k of [...mem.keys()]) del(k);
 }
 // Only Sousto's own keys are taken from a backup, and nothing is wiped unless there's something to put back.
-const OWN = /^(settings|products|favs|weights|recipes|shop|d:\d{4}-\d{2}-\d{2})$/;
+const OWN = /^(settings|products|favs|weights|recipes|shop|d:\d{4}-\d{2}-\d{2}|ph:[a-z0-9]{4,20})$/;
 export function restore(obj) {
   const keep = Object.entries(obj || {}).filter(([k]) => OWN.test(k));
   if (!keep.length) throw new Error("empty backup");

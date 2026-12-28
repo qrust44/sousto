@@ -10,7 +10,7 @@ import { makeGuide } from "./guide.js";
 import { G, tile, bigRing } from "./art.js";
 import { initFeel, crumbs } from "./feel.js";
 
-const VERSION = "2.1.2";
+const VERSION = "2.2.0";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -102,6 +102,7 @@ function cleanST(raw) {
     units: oneOf(s.units, UNITS, s.onboarded ? "metric" : guessUnits()),
     theme: oneOf(s.theme, THEMES, "auto"),
     badge: typeof s.badge === "boolean" ? s.badge : true,
+    leftN: s.leftN === true,
     // Recipes from Panev: the "Paste from Panev" button. Off until a recipe from Panev arrives, or switched on here.
     panev: typeof s.panev === "boolean" ? s.panev : !!S.get("panevSeen")
   };
@@ -566,7 +567,7 @@ function renderMain() {
   const meals = ["b", "l", "d", "s"].map(m => {
     const it = by(m); if (!it.length) return "";
     const tot = it.reduce((s, e) => s + (e.n.kcal || 0), 0);
-    return `<div class="meal"><h3>${mealTile(m)}<span class="mt">${t("meal_" + m)}<small>${fmt(tot)} kcal</small></span><button class="icon sm" data-mm="${m}" aria-label="${t("mealMenu")}: ${t("meal_" + m)}">${IC.dotsH}</button><button class="icon sm" data-add="${m}" aria-label="${t("addTo", { meal: t("macc_" + m) })}">${IC.plus}</button></h3><div class="ents">${it.map(e => `<button class="ent" data-ent="${e.id}"><span class="nm"><span>${esc(e.name)}</span><small>${esc([e.g ? fmt(e.g) + " g" : "", e.sub].filter(Boolean).join(" · "))}</small></span><b>${fmt(e.n.kcal || 0)} kcal</b></button>`).join("")}</div></div>`;
+    return `<div class="meal"><h3>${mealTile(m)}<span class="mt">${t("meal_" + m)}<small>${fmt(tot)} kcal</small></span><button class="icon sm" data-mm="${m}" aria-label="${t("mealMenu")}: ${t("meal_" + m)}">${IC.dotsH}</button><button class="icon sm" data-add="${m}" aria-label="${t("addTo", { meal: t("macc_" + m) })}">${IC.plus}</button></h3><div class="ents">${it.map(e => `<button class="ent" data-ent="${e.id}">${photoOf(e.id) ? `<img class="eph" src="${photoOf(e.id)}" alt="">` : ""}<span class="nm"><span>${esc(e.name)}</span><small>${esc([e.g ? fmt(e.g) + " g" : "", e.sub].filter(Boolean).join(" · "))}</small></span><b>${fmt(e.n.kcal || 0)} kcal</b></button>`).join("")}</div></div>`;
   }).join("");
   // What's left is shared out among the meals still ahead, with the same sums as the "What should I eat?" card.
   const order = ["b", "l", "s", "d"], next = ideaSlot(), ahead = order.filter((m, i) => m === next || (i > order.indexOf(next) && none.includes(m)) || m === "s"), share = ahead.reduce((a, m) => a + SHARE[m], 0);
@@ -617,6 +618,35 @@ function renderMain() {
 
 /* ---------- logging ---------- */
 const MAX_G = 5000;
+// A photo of the food can go with an entry. It's made small here (the long side 640 px, JPEG) and kept
+// under its own key "ph:<entry id>", so a day stays light. It goes into the backup file, never to a server.
+const photoOf = id => { const v = S.get("ph:" + id, null); return typeof v === "string" && v.startsWith("data:image/") ? v : null; };
+function shrinkPhoto(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => { const k = Math.min(1, 640 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement("canvas");
+      c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); res(c.toDataURL("image/jpeg", .72)); };
+    im.onerror = () => { URL.revokeObjectURL(url); rej(new Error("img")); };
+    im.src = url;
+  });
+}
+// The photo row in an entry's sheet: add, see it big, change or remove.
+function photoRow(sh, e) {
+  const box = sh.querySelector("#e-ph"); if (!box) return;
+  const draw = () => {
+    const ph = photoOf(e.id);
+    box.innerHTML = ph ? `<button class="ephb" id="e-big" aria-label="${t("phSee")}"><img src="${ph}" alt="${esc(e.name)}"></button><div class="row2 wrap"><button class="btn ghost small" id="e-pc">${IC.photo}${t("phChange")}</button><button class="link small" id="e-pd">${t("phDel")}</button></div>`
+      : `<button class="btn ghost small" id="e-pc" style="justify-self:start">${IC.photo}${t("phAdd")}</button>`;
+    box.insertAdjacentHTML("beforeend", `<input id="e-pf" type="file" accept="image/*" capture="environment" class="hide">`);
+    const f = box.querySelector("#e-pf");
+    box.querySelector("#e-pc").onclick = () => f.click();
+    f.onchange = async () => { const file = f.files[0]; if (!file) return; try { S.set("ph:" + e.id, await shrinkPhoto(file)); draw(); renderMain(); } catch (_) { toast(t("phFail")); } };
+    const pd = box.querySelector("#e-pd"); if (pd) pd.onclick = () => { const old = photoOf(e.id); S.del("ph:" + e.id); draw(); renderMain(); toast(t("deleted"), () => { S.set("ph:" + e.id, old); draw(); renderMain(); }); };
+    const big = box.querySelector("#e-big"); if (big) big.onclick = () => { const w = document.createElement("div"); w.className = "phview"; w.innerHTML = `<img src="${photoOf(e.id)}" alt="${esc(e.name)}">`; w.onclick = () => w.remove(); document.body.append(w); };
+  };
+  draw();
+}
 function addEntry(item, g, meal) {
   const e = { id: uid(), ts: Date.now(), meal, name: item.name, sub: item.sub || "", ref: item.ref || null, g: g ?? null, per: item.per || null, n: item.per ? calcN(item.per, g) : item.n };
   if (item.fvp) e.fvp = item.fvp;
@@ -642,10 +672,12 @@ function openAmount(item, opts = {}) {
     <input id="a-r" type="range" min="0" max="${maxG}" step="1" value="${g}" aria-label="${t("gramsLabel")}">
     ${n.length ? `<div class="mini" id="a-n"></div>` : ""}
     ${pick ? "" : `<div class="fld"><span>${t("meal")}</span>${mealPick(meal)}</div>`}
+    ${e ? `<div class="fld"><span>${t("phT")}</span><div id="e-ph" class="eph-box"></div></div>` : ""}
     ${rec ? `<button class="link" id="a-rec" style="justify-self:start">${t("editOwn")}</button>` : ""}
     ${item.sid && !pick && !e ? (S.get("reported", []).includes?.(item.sid) ? `<p class="small" style="margin:0">${t("repAlready")}</p>` : `<button class="link small" id="a-rep" style="justify-self:start">${t("repBtn")}</button>`) : ""}`,
     e ? `<div class="row2"><button class="btn ghost small" id="a-del" style="flex:none">${t("del")}</button><button class="btn" id="a-ok">${t("save")}</button></div>` : `<button class="btn" id="a-ok">${pick ? t("addToRecipe") : t("add")}</button>`, head);
   const ar = sh.querySelector("#a-rec"); if (ar) ar.onclick = () => openRecipe(structuredClone(rec));
+  if (e) photoRow(sh, e);
   const rp = sh.querySelector("#a-rep"); if (rp) rp.onclick = () => openReport(item);
   const gi = sh.querySelector("#a-g"), ri = sh.querySelector("#a-r");
   const upd = (from) => {
@@ -877,10 +909,12 @@ function openQuick(e, pre) {
     <label class="fld"><span>${t("kcal")}</span><div class="inp"><input id="q-k" type="number" inputmode="numeric" value="${has ? Math.round(e.n.kcal || 0) : ""}" placeholder="0"><em>kcal</em></div></label>
     ${n.length ? `<div class="fields">${n.map(k => `<label class="fld"><span>${t(NUTS.find(x => x[0] === k)[1])}</span><div class="inp"><input data-qn="${k}" type="text" inputmode="decimal" autocomplete="off" value="${has && e.n[k] != null ? String(Math.round(e.n[k] * 10) / 10).replace(".", getLang() === "cs" ? "," : ".") : ""}" placeholder="0"><em>g</em></div></label>`).join("")}</div>` : ""}
     <label class="fld"><span>${t("quickName")}</span><div class="inp"><input id="q-n" type="text" maxlength="120" value="${has ? esc(e.name) : ""}" placeholder="${t("quickNamePh")}"></div></label>
-    <div class="fld"><span>${t("meal")}</span>${mealPick(meal)}</div>`,
+    <div class="fld"><span>${t("meal")}</span>${mealPick(meal)}</div>
+    ${isE ? `<div class="fld"><span>${t("phT")}</span><div id="e-ph" class="eph-box"></div></div>` : ""}`,
     isE ? `<div class="row2"><button class="btn ghost small" id="q-del" style="flex:none">${t("del")}</button><button class="btn" id="q-ok">${t("save")}</button></div>` : `<button class="btn" id="q-ok">${t("add")}</button>`);
   sh.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { meal = b.dataset.m; sh.querySelectorAll("[data-m]").forEach(x => x.setAttribute("aria-pressed", x === b)); });
   if (!has) setTimeout(() => sh.querySelector("#q-k").focus(), 320);
+  if (isE) photoRow(sh, e);
   sh.querySelector("#q-ok").onclick = () => {
     const kv = sh.querySelector("#q-k").value, k = num(kv, 0, 20000, NaN);
     if (kv === "" || !(parseFloat(kv.replace(",", ".")) >= 0) || !Number.isFinite(k)) { sh.querySelector("#q-k").focus(); return; }
@@ -1236,8 +1270,35 @@ function applyTune(i) {
 
 /* ---------- progress: streak, week, weight, smart target ---------- */
 let wkOff = 0, wOpen = false;
+// The month calendar on the overview: every day coloured by how it went against the target.
+// In range is ±10 %, like the bars; a day you can't judge (nothing logged) stays empty. A tap opens that day.
+let calOff = 0;
+function calHTML() {
+  const lc = getLang() === "cs" ? "cs-CZ" : "en-GB", now = new Date(), m0 = new Date(now.getFullYear(), now.getMonth() - calOff, 1);
+  const days = new Date(m0.getFullYear(), m0.getMonth() + 1, 0).getDate(), lead = (m0.getDay() + 6) % 7, today = todayKey();
+  const head = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(lc, { weekday: "narrow" }));
+  const cells = [], cnt = { ok: 0, hi: 0, lo: 0 };
+  for (let i = 0; i < lead; i++) cells.push(`<span class="cd pad" aria-hidden="true"></span>`);
+  for (let n = 1; n <= days; n++) {
+    const k = S.dayKey(new Date(m0.getFullYear(), m0.getMonth(), n)), fut = k > today, d = fut ? null : day(k);
+    let c = "", say = t("calNone");
+    if (d && d.items.length) { const r = sumDay(k).kcal / goalKcal(k); c = r > 1.1 ? "hi" : r < .9 ? "lo" : "ok"; cnt[c]++; say = t("cal_" + c); }
+    const lab = S.parseDay(k).toLocaleDateString(lc, { day: "numeric", month: "long" });
+    cells.push(fut ? `<span class="cd fut" aria-hidden="true">${n}</span>` : `<button class="cd ${c} ${k === today ? "now" : ""}" data-cal="${k}" aria-label="${esc(lab)}: ${esc(say)}">${n}</button>`);
+  }
+  const title = (s => s.charAt(0).toUpperCase() + s.slice(1))(m0.toLocaleDateString(lc, { month: "long", year: "numeric" }));
+  return `<div class="ch"><h3>${esc(title)}</h3><div class="nav"><button class="icon sm" id="cal-p" aria-label="${t("calPrev")}">${IC.left}</button><button class="icon sm" id="cal-n" aria-label="${t("calNext")}" ${calOff ? "" : "disabled"}>${IC.right}</button></div></div>
+    <div class="cal" role="group" aria-label="${esc(title)}">${head.map(h => `<span class="cw" aria-hidden="true">${h}</span>`).join("")}${cells.join("")}</div>
+    <div class="calk small"><span><i class="ok"></i>${t("cal_ok")} · ${cnt.ok}</span><span><i class="lo"></i>${t("cal_lo")} · ${cnt.lo}</span><span><i class="hi"></i>${t("cal_hi")} · ${cnt.hi}</span></div>`;
+}
+function bindCal(box) {
+  const card = box.querySelector("#calc"), redo = () => { card.innerHTML = calHTML(); bindCal(box); };
+  card.querySelector("#cal-p").onclick = () => { calOff = Math.min(calOff + 1, 240); redo(); };
+  card.querySelector("#cal-n").onclick = () => { calOff = Math.max(0, calOff - 1); redo(); };
+  card.querySelectorAll("[data-cal]").forEach(b => b.onclick = () => { cur = b.dataset.cal; closePage(); scrollTo({ top: 0 }); });
+}
 function openProgress() {
-  wkOff = 0;
+  wkOff = 0; calOff = 0;
   const sh = openPage("prog", { title: t("tab_prog"), icon: "chart", color: "man", fill: .7 }, `<div id="pg" class="pg"></div>`);
   const box = sh.querySelector("#pg"), lc = getLang() === "cs" ? "cs-CZ" : "en-GB";
   const draw = () => {
@@ -1277,6 +1338,7 @@ function openProgress() {
     box.innerHTML = `
       <div class="card streak bit on"><span class="sk">${sk}</span><div><b>${sk ? plural(sk, "days").replace(/^\S+\s/, "") + " " + t("inRow") : t("streak0")}</b><small>${best > sk ? t("bestS", { n: plural(best, "days") }) + " · " : ""}${t("streakNote")}</small></div></div>
       <button class="btn ghost small" id="recap">${IC.photo}${t("recapBtn")}</button>
+      <div class="card" id="calc">${calHTML()}</div>
       <div class="card"><div class="ch"><h3>${wkLabel}</h3><div class="nav"><button class="icon sm" id="wk-p" aria-label="−7">${IC.left}</button><button class="icon sm" id="wk-n" aria-label="+7" ${wkOff ? "" : "disabled"}>${IC.right}</button></div></div>
         <div class="wk">${bars}</div>
         <p class="small" style="margin:0">${stats.map(esc).join(" · ")}</p></div>
@@ -1287,7 +1349,7 @@ function openProgress() {
         <p class="small" style="margin:0">${t("wHint")}</p>
         ${wl.length ? `<details ${wOpen ? "open" : ""} id="w-det"><summary class="small">${t("wEntries")}</summary><div class="list">${[...wl].reverse().slice(0, 60).map(p => `<div class="wrow"><span>${esc(S.parseDay(p.k).toLocaleDateString(lc, { day: "numeric", month: "short", year: "numeric" }))}</span><b>${fmtW(p.v)}</b><button class="icon sm" data-wdel="${p.k}" aria-label="${t("del")}">${IC.x}</button></div>`).join("")}</div></details>` : ""}</div>
       <div class="card"><h3>${t("tuneT")}</h3>${tuneHTML}${ST.adj && ST.auto ? `<button class="link" id="t-reset" style="justify-self:start;padding:4px 0">${t("tuneReset")}</button>` : ""}</div>`;
-    box.querySelector("#recap").onclick = openRecap;
+    box.querySelector("#recap").onclick = openRecap; bindCal(box);
     box.querySelector("#wk-p").onclick = () => { wkOff = Math.min(wkOff + 1, 520); draw(); };
     box.querySelector("#wk-n").onclick = () => { wkOff = Math.max(0, wkOff - 1); draw(); };
     const wi = box.querySelector('[data-u="win"]');
@@ -1307,8 +1369,10 @@ function openProgress() {
 // Everything is worked out here in the phone. Weight shows only as a change, and only when asked for.
 function recapData(kind, off) {
   const now = new Date(), y = now.getFullYear() - (kind === "y" ? off : 0);
-  const start = kind === "y" ? new Date(y, 0, 1) : new Date(now.getFullYear(), now.getMonth() - off, 1);
-  const end = kind === "y" ? new Date(y, 11, 31) : new Date(start.getFullYear(), start.getMonth() + 1, 0);
+  // A week runs Monday to Sunday.
+  const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7 - 7 * off);
+  const start = kind === "w" ? mon : kind === "y" ? new Date(y, 0, 1) : new Date(now.getFullYear(), now.getMonth() - off, 1);
+  const end = kind === "w" ? new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6) : kind === "y" ? new Date(y, 11, 31) : new Date(start.getFullYear(), start.getMonth() + 1, 0);
   const last = S.dayKey(end) < todayKey() ? S.dayKey(end) : todayKey(), first = S.dayKey(start), ks = [];
   for (let k = first; k <= last; k = addDays(k, 1)) ks.push(k);
   const rows = ks.map(k => { const d = day(k), on = d.items.length > 0, sm = on ? sumDay(k) : null, g = goalKcal(k); return { k, on, s: sm, g, r: on ? sm.kcal / g : 0 }; });
@@ -1320,10 +1384,13 @@ function recapData(kind, off) {
   const tw = trend(wList()).filter(p => p.k >= first && p.k <= last);
   const wDiff = tw.length >= 2 && tw.at(-1).t - tw[0].t >= 7 ? tw.at(-1).tr - tw[0].tr : null;
   const lc = getLang() === "cs" ? "cs-CZ" : "en-GB";
-  const title = kind === "y" ? t("rYear", { y }) : (s => s.charAt(0).toUpperCase() + s.slice(1))(start.toLocaleDateString(lc, { month: "long", year: "numeric" }));
+  const dm = d => d.toLocaleDateString(lc, { day: "numeric", month: "numeric" });
+  const title = kind === "w" ? `${dm(start)} – ${dm(end)}` : kind === "y" ? t("rYear", { y }) : (s => s.charAt(0).toUpperCase() + s.slice(1))(start.toLocaleDateString(lc, { month: "long", year: "numeric" }));
   // The bars: each day of a month, each week of a year (the average of its logged days).
   let bars = rows.map(r => r.r);
   if (kind === "y") { bars = []; for (let i = 0; i < rows.length; i += 7) { const w = rows.slice(i, i + 7).filter(r => r.on); bars.push(w.length ? w.reduce((a, r) => a + r.r, 0) / w.length : 0); } }
+  // A week that isn't over yet still shows all seven days, the ones ahead empty.
+  if (kind === "w") while (bars.length < 7) bars.push(0);
   return { kind, title, total: rows.length, logged: on.length, avgK: avg(r => r.s.kcal), avgG: avg(r => r.g), inT: on.filter(r => Math.abs(r.r - 1) <= .1).length,
     avgP: tracked(ST.track).includes("p") ? avg(r => r.s.p) : null, best, top, wDiff, bars, done: S.dayKey(end) < todayKey() };
 }
@@ -1337,8 +1404,9 @@ async function recapImage(R, showW) {
   g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
   const wm = new Image(); wm.src = "./icons/wordmark-light.svg";
   try { await wm.decode(); g.drawImage(wm, P, P, 52 * wm.naturalWidth / wm.naturalHeight || 268, 52); } catch (_) { g.fillStyle = C.ink; g.font = `700 48px ${H1}`; g.fillText("sousto", P, P + 44); }
-  g.fillStyle = C.pis; g.font = `700 76px ${H1}`; g.fillText(fit(R.title, W - 2 * P), P, 250);
-  g.fillStyle = C.mut; g.font = `400 34px ${TX}`; g.fillText(t("rSub"), P, 302);
+  let fs = 76; g.font = `700 ${fs}px ${H1}`; while (fs > 44 && g.measureText(R.title).width > W - 2 * P) { fs -= 4; g.font = `700 ${fs}px ${H1}`; }
+  g.fillStyle = C.pis; g.fillText(fit(R.title, W - 2 * P), P, 250);
+  g.fillStyle = C.mut; g.font = `400 34px ${TX}`; g.fillText(R.kind === "w" ? t("rSubW") : t("rSub"), P, 302);
   const st = [[t("rDays"), t("rOf", { a: R.logged, b: R.total })], [t("rAvg"), fmt(R.avgK) + " kcal", t("rGoal", { n: fmt(R.avgG) })], [t("rIn"), t("rOf", { a: R.inT, b: R.logged }), t("rInS")], [t("rBest"), plural(R.best, "days")]];
   if (R.avgP != null) st.push([t("rP"), fmt(R.avgP) + " g"]);
   if (showW && R.wDiff != null) st.push([t("rW"), (R.wDiff > .05 ? "+" : R.wDiff < -.05 ? "−" : "±") + fmtWd(Math.abs(R.wDiff))]);
@@ -1360,13 +1428,15 @@ async function recapImage(R, showW) {
   return new Promise(r => c.toBlob(r, "image/png"));
 }
 function openRecap() {
-  let kind = "m", off = 0, showW = false, url = null, blob = null;
-  const sh = openSheet(t("recapBtn"), `<div class="seg" role="group"><button data-k="m" aria-pressed="true">${t("recapM")}</button><button data-k="y" aria-pressed="false">${t("recapY")}</button></div>
+  let kind = "w", off = 0, showW = false, url = null, blob = null;
+  const sh = openSheet(t("recapBtn"), `<div class="seg" role="group"><button data-k="w" aria-pressed="true">${t("recapW")}</button><button data-k="m" aria-pressed="false">${t("recapM")}</button><button data-k="y" aria-pressed="false">${t("recapY")}</button></div>
     <div class="ch rc-nav"><button class="icon sm" id="rc-p" aria-label="−1">${IC.left}</button><b id="rc-t"></b><button class="icon sm" id="rc-n" aria-label="+1">${IC.right}</button></div>
     <div id="rc-box" class="rc-box"></div>
     <label class="chk"><input type="checkbox" id="rc-w"> ${t("rWShow")}</label>`,
     `<div class="row2">${navigator.canShare ? `<button class="btn" id="rc-sh">${t("rShare")}</button>` : ""}<a class="btn ${navigator.canShare ? "ghost" : ""}" id="rc-dl" download="sousto.png">${t("rSave")}</a></div>`);
   const box = sh.querySelector("#rc-box"), dl = sh.querySelector("#rc-dl"), shb = sh.querySelector("#rc-sh");
+  // Early in a week there's little to show: start on the last full week then.
+  if (recapData("w", 0).logged < 3 && recapData("w", 1).logged) off = 1;
   let R = null;
   const draw = async () => {
     R = recapData(kind, off);
@@ -1379,7 +1449,7 @@ function openRecap() {
     dl.hidden = false; dl.href = url; dl.download = `sousto-${R.title.toLowerCase().replace(/\s+/g, "-")}.png`; if (shb) shb.hidden = false;
   };
   sh.querySelectorAll(".seg button").forEach(b => b.onclick = () => { kind = b.dataset.k; off = 0; draw(); });
-  sh.querySelector("#rc-p").onclick = () => { off = Math.min(off + 1, kind === "y" ? 20 : 240); draw(); };
+  sh.querySelector("#rc-p").onclick = () => { off = Math.min(off + 1, kind === "y" ? 20 : kind === "w" ? 1040 : 240); draw(); };
   sh.querySelector("#rc-n").onclick = () => { off = Math.max(0, off - 1); draw(); };
   sh.querySelector("#rc-w").onchange = e => { showW = e.target.checked; draw(); };
   if (shb) shb.onclick = async () => {
@@ -1516,7 +1586,7 @@ async function cloudSync(force) {
   if (!force && Date.now() - Math.max(c.last || 0, c.checked || 0) < 12 * 36e5) return false;
   cloudBusy = true;
   try {
-    const data = ownData(), h = await C.hashText(JSON.stringify(data));
+    const data = Object.fromEntries(Object.entries(ownData()).filter(([k]) => !k.startsWith("ph:"))), h = await C.hashText(JSON.stringify(data));
     if (!force && h === c.h && Date.now() - (c.last || 0) < 30 * 864e5) { S.set("cloud", { ...c, checked: Date.now() }); return false; }
     const r = await C.put(PUSH_URL + "/bk", c.code, JSON.stringify({ app: "sousto", v: 1, exported: new Date().toString(), data }));
     if (cloud()?.code === c.code) S.set("cloud", { ...cloud(), last: r.updated || Date.now(), checked: Date.now(), h });
@@ -1771,7 +1841,24 @@ async function fromShare(text) {
 }
 // A small mark on the app icon while nothing is logged today (Badging API; on iPhone it needs notifications allowed).
 const badgeLit = () => "setAppBadge" in navigator && ST.onboarded && ST.badge && (d => !d.items.length && !(d.drinks || []).length)(day(S.dayKey(new Date())));
+// "Left today" as a quiet notification that stays in the shade and changes as you log (Android, computers).
+// A web app can't put a widget on the home screen, so this is the nearest thing. Off until switched on.
+let leftLast = "";
+async function updLeft(force) {
+  try {
+    if (!("Notification" in window) || !("serviceWorker" in navigator)) return;
+    const reg = await navigator.serviceWorker.getRegistration(); if (!reg) return;
+    if (!ST.leftN || Notification.permission !== "granted" || !ST.onboarded) { if (leftLast || force) { (await reg.getNotifications({ tag: "left" })).forEach(n => n.close()); leftLast = ""; } return; }
+    const k = todayKey(), sum = sumDay(k), goal = goalKcal(k), left = Math.round(goal - sum.kcal);
+    const title = left >= 0 ? t("leftNT", { n: fmt(left) }) : t("leftNO", { n: fmt(-left) });
+    const body = [t("leftNB", { a: fmt(sum.kcal), b: fmt(goal) })].concat(tracked(ST.track).includes("p") ? [t("leftNP", { a: fmt(sum.p), b: fmt(goalOf(k, "p")) })] : []).join(" · ");
+    if (!force && title + body === leftLast) return;
+    leftLast = title + body;
+    await reg.showNotification(title, { tag: "left", body, silent: true, renotify: false, icon: "icons/icon-192.png", badge: "icons/favicon-64.png", data: { go: "" } });
+  } catch (_) {}
+}
 function updBadge() {
+  updLeft();
   if (!("setAppBadge" in navigator)) return;
   (badgeLit() ? navigator.setAppBadge(1) : navigator.clearAppBadge()).catch(() => {});
 }
@@ -1783,7 +1870,15 @@ function openNotif() {
       ${badgeLit() ? `<button class="btn small" id="nt-log" style="justify-self:start">${t("notifLog")}</button>` : ""}`;
   const sh = openSheet(t("notifT"), `
     ${has ? `<div class="setgrp" id="ntb"><h3>${t("badgeT")}</h3><div class="ntbb" style="display:grid;gap:10px">${badgeBox()}</div></div>` : ""}
+    ${"Notification" in window && "serviceWorker" in navigator ? `<div class="setgrp" id="lefg"><h3>${t("leftT")}</h3><p class="small" style="margin:0">${t("leftS")}</p>
+      <div class="offrow"><button class="tgl" id="nt-left" role="switch" aria-checked="${ST.leftN}" aria-labelledby="nt-ll"><i></i></button><span><b id="nt-ll">${t("leftOn")}</b></span></div><p class="small" id="nt-lm" style="margin:0"></p></div>` : ""}
     <div class="setgrp" id="remg"><h3>${t("remT")}</h3><div class="remb" style="display:grid;gap:10px">${remHTML()}</div></div>`);
+  const lt = sh.querySelector("#nt-left");
+  if (lt) lt.onclick = async () => {
+    const m = sh.querySelector("#nt-lm"); m.textContent = "";
+    if (!ST.leftN) { const p = Notification.permission === "default" ? await Notification.requestPermission().catch(() => "denied") : Notification.permission; if (p !== "granted") { m.textContent = t("leftDenied"); return; } }
+    ST.leftN = !ST.leftN; saveST(); lt.setAttribute("aria-checked", ST.leftN); updLeft(true);
+  };
   const bindB = () => {
     const tg = sh.querySelector("#nt-badge"); if (!tg) return;
     tg.onclick = () => { ST.badge = !ST.badge; saveST(); updBadge(); sh.querySelector(".ntbb").innerHTML = badgeBox(); bindB(); renderMain(); };
