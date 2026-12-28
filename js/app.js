@@ -10,7 +10,7 @@ import { makeGuide } from "./guide.js";
 import { G, tile, bigRing } from "./art.js";
 import { initFeel, crumbs } from "./feel.js";
 
-const VERSION = "2.1.1";
+const VERSION = "2.1.2";
 const $ = s => document.querySelector(s);
 const app = $("#app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

@@ -1,4 +1,4 @@
-# Při každém pushi: verze sedí všude (aplikace, sw.js, version.json), offline kopie a odkazy míří na existující soubory, jediná Bitcoin adresa.
+# Při každém pushi: verze sedí všude (aplikace, sw.js, version.json), offline kopie a odkazy míří na existující soubory, jediná Bitcoin adresa. A aplikace v prohlížeči.
 name: Kontrola
 on:
   push:
@@ -14,3 +14,22 @@ jobs:
       - uses: actions/checkout@v5
       - name: Verze a soubory
         run: python3 tools/check.py
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Chromium
+        run: |
+          npm install --no-save --no-package-lock playwright@1
+          npx playwright install --with-deps chromium
+      - name: Aplikace v prohlížeči (start, jazyky, offline, zprávy)
+        run: |
+          python3 -m http.server 8766 >/dev/null 2>&1 &
+          sleep 1
+          node tools/smoke.cjs
+          node tools/toast.cjs

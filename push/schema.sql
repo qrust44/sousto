@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS foods (
 CREATE INDEX IF NOT EXISTS foods_code ON foods (code);
 CREATE INDEX IF NOT EXISTS foods_skey ON foods (skey);
 CREATE TABLE IF NOT EXISTS food_sent (day TEXT NOT NULL, who TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, who));
--- "Report a mistake": one row per address and food (who = hash of the address).
+-- "Report a mistake": one row per address and food (who = keyed hash of the address, see whoOf in worker.js).
 CREATE TABLE IF NOT EXISTS food_reports (food INTEGER NOT NULL, who TEXT NOT NULL, why TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (food, who));
 CREATE INDEX IF NOT EXISTS food_reports_who ON food_reports (who, created);
 

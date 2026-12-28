@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#181917">
+<title>Sousto: page not found</title>
+<link rel="icon" href="/icons/icon-192.png" type="image/png">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;background:#181917;color:#eceae4;font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:24px}
+main{max-width:30rem;text-align:left}
+img{width:96px;height:96px;image-rendering:auto;display:block;margin-bottom:20px}
+.code{font:700 14px/1 ui-monospace,monospace;letter-spacing:.12em;opacity:.7;margin:0 0 8px}
+h1{font-size:clamp(26px,6vw,34px);line-height:1.15;margin:0 0 12px}
+p{margin:0 0 24px}
+a.b{display:inline-block;background:#7bc47f;color:#181917;text-decoration:none;font-weight:700;padding:13px 22px;border-radius:12px;min-height:48px}
+a.b:focus-visible{outline:3px solid #eceae4;outline-offset:3px}
+[lang=cs] .en,[lang=en] .cs{display:none}
+</style>
+<script>(() => { let l = ""; try { for (const k of ["sousto-lang"]) { const v = localStorage.getItem(k) || ""; const m = v.match(/\b(cs|en)\b/); if (m) { l = m[1]; break; } } } catch (_) {} if (!l) l = /^(cs|sk)\b/i.test(navigator.language || "") ? "cs" : "en"; document.documentElement.lang = l; if (l === "cs") document.title = "Sousto: stránka nenalezena"; })();</script>
+</head>
+<body>
+<main>
+<img src="/icons/icon-192.png" alt="" width="96" height="96">
+<p class="code">404</p>
+<div class="en" lang="en"><h1>This page isn’t here.</h1><p>The address may have a typo in it, or the page has moved.</p><a class="b" href="/">Back to Sousto</a></div>
+<div class="cs" lang="cs"><h1>Tahle stránka tu není.</h1><p>V adrese je možná překlep, nebo se stránka přestěhovala.</p><a class="b" href="/">Zpět na Sousto</a></div>
+</main>
+</body>
+</html>

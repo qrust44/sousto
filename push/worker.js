@@ -21,6 +21,8 @@
 //
 // And: backups with a code (POST /bk). The phone encrypts the backup with a key from the code before
 // sending it; here it is just ciphertext under a hash. Tables backups, backup_parts, bk_sent.
+//
+// "who" in every table is a keyed hash of the address (whoOf, secret SALT), never the address itself.
 
 const ORIGINS = ["https://sousto.hrot.org", "http://localhost:8766"];
 const PUSH_HOSTS = /(^|\.)(push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/;
@@ -80,6 +82,15 @@ async function send(env, s, k) {
 
 /* ---------- requests from the app ---------- */
 const sha = async s => [...new Uint8Array(await crypto.subtle.digest("SHA-256", te.encode(s)))].slice(0, 16).map(b => b.toString(16).padStart(2, "0")).join("");
+// Who sent it, without keeping the address: a keyed hash (secret SALT), so it can't be worked back to an IP.
+// An IPv6 /64 block counts as one address: a phone gets billions of them, one per request if it wants.
+export function netOf(ip) {
+  if (!ip.includes(":")) return ip;
+  const [a, b = ""] = ip.split("::"), L = a ? a.split(":") : [], R = b ? b.split(":") : [];
+  const all = ip.includes("::") ? [...L, ...Array(Math.max(0, 8 - L.length - R.length)).fill("0"), ...R] : L;
+  return all.slice(0, 4).map(x => (parseInt(x, 16) || 0).toString(16)).join(":") + "::/64";
+}
+const whoOf = async (req, env) => { if (!env.SALT) throw new Error("SALT is not set"); return sha(env.SALT + "|" + await sha(netOf(req.headers.get("CF-Connecting-IP") || "?"))); };
 const validTz = tz => { try { new Intl.DateTimeFormat("en", { timeZone: tz }); return true; } catch (_) { return false; } };
 function cleanSub(sub) {
   const ep = sub?.endpoint, k = sub?.keys || {};
@@ -119,7 +130,7 @@ function cleanOff(b, codeOptional) {
 async function sendOff(env, req, b, origin) {
   if (!env.OFF_USER || !env.OFF_PASS) return json({ error: "off-not-set-up" }, 503, origin);
   const p = cleanOff(b); if (!p) return json({ error: "product" }, 400, origin);
-  const r = await forwardOff(env, p, await sha(req.headers.get("CF-Connecting-IP") || "?"));
+  const r = await forwardOff(env, p, await whoOf(req, env));
   return json(r.error ? { error: r.error, status: r.status, said: r.said } : { ok: true, known: r.known || undefined }, r.error ? (r.error === "limit" ? 429 : 502) : 200, origin);
 }
 async function forwardOff(env, p, who) {
@@ -161,7 +172,7 @@ function cleanFood(b) {
 }
 async function addFood(env, req, b, origin, ctx) {
   const p = cleanFood(b); if (!p) return json({ error: "product" }, 400, origin);
-  const day = new Date().toISOString().slice(0, 10), who = await sha(req.headers.get("CF-Connecting-IP") || "?");
+  const day = new Date().toISOString().slice(0, 10), who = await whoOf(req, env);
   const key = fold(p.name + " " + p.brand);
   const same = await env.DB.prepare("SELECT id, hidden FROM foods WHERE " + (p.code ? "code = ?" : "skey = ? AND code = ''")).bind(p.code || key).first();
   if (same) return same.hidden === 1 || same.hidden === 3 ? json({ error: "product" }, 400, origin) : json({ ok: true, id: same.id, known: true }, 200, origin);
@@ -196,7 +207,7 @@ const REPORTS_HIDE = 3, REPORTS_PER_DAY = 40, WHY = ["kcal", "name", "dup", "spa
 async function report(env, req, b, origin) {
   const id = b?.id, why = WHY.includes(b?.why) ? b.why : "other";
   if (!Number.isInteger(id) || id < 1) return json({ error: "id" }, 400, origin);
-  const who = await sha(req.headers.get("CF-Connecting-IP") || "?"), now = Date.now();
+  const who = await whoOf(req, env), now = Date.now();
   const f = await env.DB.prepare("SELECT hidden FROM foods WHERE id = ?").bind(id).first();
   if (!f) return json({ error: "id" }, 404, origin);
   const used = await env.DB.prepare("SELECT COUNT(*) AS n FROM food_reports WHERE who = ? AND created > ?").bind(who, now - 864e5).first();
@@ -293,7 +304,7 @@ async function backup(env, req, origin) {
   if (b.op !== "put") return json({ error: "op" }, 400, origin);
   const d = b.d;
   if (typeof d !== "string" || d.length < 40 || d.length > BK_MAX || !/^[A-Za-z0-9+/]+={0,2}$/.test(d)) return json({ error: "data" }, 400, origin);
-  const day = new Date().toISOString().slice(0, 10), who = await sha(req.headers.get("CF-Connecting-IP") || "?");
+  const day = new Date().toISOString().slice(0, 10), who = await whoOf(req, env);
   const [used, had] = await Promise.all([env.DB.prepare("SELECT n, fresh FROM bk_sent WHERE day = ? AND who = ?").bind(day, who).first(),
     env.DB.prepare("SELECT created FROM backups WHERE id = ?").bind(id).first()]);
   if ((used?.n || 0) >= BK_PUT_PER_DAY || (!had && (used?.fresh || 0) >= BK_NEW_PER_DAY)) return json({ error: "limit" }, 429, origin);

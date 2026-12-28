@@ -22,7 +22,10 @@
 <meta name="apple-mobile-web-app-title" content="Sousto">
 <meta property="og:title" content="Sousto – calorie tracker">
 <meta property="og:description" content="Every bite counts. No stress. A free, private calorie tracker that lives on your phone.">
-<meta property="og:image" content="https://sousto.hrot.org/icons/icon-512.png">
+<meta property="og:image" content="https://sousto.hrot.org/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <meta property="og:url" content="https://sousto.hrot.org/">
 <link rel="canonical" href="https://sousto.hrot.org/">
 <meta property="og:site_name" content="Hrot">
@@ -65,7 +68,7 @@
     if (started) return; started = true;
     try {
       const lts = [...sp.querySelectorAll(".lt")], so = ow.firstElementChild, r = ow.getBoundingClientRect();
-      const D = r.left - lts[0].getBoundingClientRect().left, turn = -D / (Math.PI * r.width) * 360, at = (x, k) => `translateX(${x}px) scale(${k})`;
+      const D = r.left - lts[0].getBoundingClientRect().left, turn = r.width ? -D / (Math.PI * r.width) * 360 : 0, at = (x, k) => `translateX(${x}px) scale(${k})`;
       const o = ms => ms / TOT;
       ow.animate([
         { offset: 0, transform: at(-D, "2.8"), opacity: 0, filter: "blur(12px)", easing: "cubic-bezier(.5,0,.85,.5)" },

@@ -430,7 +430,7 @@ export const STR = {
 
 let lang = "en";
 export const setLang = l => {
-  lang = STR[l] ? l : "en"; document.documentElement.lang = lang;
+  lang = STR[l] ? l : "en"; document.documentElement.lang = lang; head(lang);
   // The app icon's shortcuts come from the manifest, so it follows the language too (index.html reads this copy).
   try { localStorage.setItem("sousto-lang", lang); } catch (_) {}
   const m = document.querySelector('link[rel="manifest"]'); if (m) m.setAttribute("href", lang === "cs" ? "manifest.cs.webmanifest" : "manifest.webmanifest");
@@ -444,3 +444,13 @@ export const t = (k, v) => {
 export const fmt = n => new Intl.NumberFormat(lang === "cs" ? "cs-CZ" : "en-US", { maximumFractionDigits: 0 }).format(Math.round(n));
 export const fmt1 = n => new Intl.NumberFormat(lang === "cs" ? "cs-CZ" : "en-US", { maximumFractionDigits: 1 }).format(n);
 export const detectLang = () => (navigator.languages || [navigator.language || "en"]).some(l => /^(cs|sk)\b/i.test(l)) ? "cs" : "en";
+
+// The tab title and the page description follow the language (index.html has the English ones for search engines).
+function head(l) {
+  const HEAD = { cs: ["Sousto – počítání kalorií v telefonu", "Sousto je bezplatné a soukromé počítadlo kalorií a bílkovin v telefonu. Načteš čárový kód, zapíšeš jídlo za pár vteřin a dostaneš nápady na jídla, která sedí k tomu, jak jíš. Bez účtu, funguje i offline."] };
+  const d = document.querySelector('meta[name="description"]');
+  if (!head.en) head.en = [document.title, d?.content || ""];
+  const [t, x] = HEAD[l] || head.en;
+  if (!document.title.startsWith("⏰")) document.title = t;
+  if (d) d.content = x;
+}
